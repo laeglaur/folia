@@ -720,6 +720,7 @@ export function App() {
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('write');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [importNotice, setImportNotice] = useState<ImportNotice>({ kind: 'idle', message: '' });
+  const [metadataFieldDialog, setMetadataFieldDialog] = useState<{ key: string; type: MetadataFieldType } | null>(null);
   const [useIdeographicSpace, setUseIdeographicSpace] = useState(false);
   const composerEditorRef = useRef<Editor | null>(null);
   const blockEditorRefs = useRef<Record<string, Editor | null>>({});
@@ -2049,35 +2050,14 @@ export function App() {
   };
 
   const addActivePageMetadataField = () => {
-    const key = window.prompt('Metadata field name');
-    if (!key?.trim()) return;
-    const fieldKey = key.trim();
-    if (metadataFields.some((field) => field.key.toLowerCase() === fieldKey.toLowerCase())) return;
-    const typeInput = window.prompt('Field type: text, long text, date, date range, select, multi-select', 'text')?.trim().toLowerCase() ?? 'text';
-    const typeMap: Record<string, MetadataFieldType> = {
-      text: 'text',
-      文本: 'text',
-      'long text': 'longText',
-      longtext: 'longText',
-      长文本: 'longText',
-      总结: 'longText',
-      date: 'date',
-      日期: 'date',
-      'date range': 'dateRange',
-      daterange: 'dateRange',
-      range: 'dateRange',
-      日期范围: 'dateRange',
-      时间范围: 'dateRange',
-      select: 'select',
-      choice: 'select',
-      选择: 'select',
-      单选: 'select',
-      'multi-select': 'multiSelect',
-      multiselect: 'multiSelect',
-      multi: 'multiSelect',
-      多选: 'multiSelect'
-    };
-    const type = typeMap[typeInput] ?? 'text';
+    setMetadataFieldDialog({ key: '', type: 'text' });
+  };
+
+  const confirmMetadataField = () => {
+    if (!metadataFieldDialog) return;
+    const fieldKey = metadataFieldDialog.key.trim();
+    if (!fieldKey || metadataFields.some((field) => field.key.toLowerCase() === fieldKey.toLowerCase())) return;
+    const type = metadataFieldDialog.type;
     const initialValue = type === 'multiSelect' ? [] : '';
     setNotebookMetadataFieldType(activeNotebook.id, fieldKey, type);
     updatePageMetadata(activePage.id, (metadata) => ({
@@ -2087,6 +2067,7 @@ export function App() {
         [fieldKey]: initialValue
       }
     }));
+    setMetadataFieldDialog(null);
   };
 
   const setNotebookEmoji = (notebookId: string, emoji: string | null) => {
@@ -4846,6 +4827,7 @@ export function App() {
   return (
     <>
       {isTyporaShell ? <TyporaShell {...sharedShellProps} /> : <NativeShell {...sharedShellProps} />}
+      {metadataFieldDialog ? <div className="metadata-field-dialog-backdrop" onPointerDown={() => setMetadataFieldDialog(null)}><div className="metadata-field-dialog" role="dialog" aria-modal="true" onPointerDown={(event) => event.stopPropagation()}><h3>Add metadata field</h3><label>Key<input autoFocus value={metadataFieldDialog.key} onChange={event => setMetadataFieldDialog(current => current ? { ...current, key: event.target.value } : current)} /></label><label>Type<select value={metadataFieldDialog.type} onChange={event => setMetadataFieldDialog(current => current ? { ...current, type: event.target.value as MetadataFieldType } : current)}><option value="text">Text</option><option value="longText">Long text</option><option value="date">Date</option><option value="dateRange">Date range</option><option value="select">Select</option><option value="multiSelect">Multi-select</option></select></label><div><button type="button" onClick={() => setMetadataFieldDialog(null)}>Cancel</button><button type="button" disabled={!metadataFieldDialog.key.trim()} onClick={confirmMetadataField}>Add</button></div></div></div> : null}
       {pageFindOpen ? (
         <div ref={pageFindPopoverRef} className="page-find-popover" role="search" aria-label="Search current page">
           <input
