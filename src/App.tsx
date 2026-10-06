@@ -2049,12 +2049,36 @@ export function App() {
   };
 
   const addActivePageMetadataField = () => {
-    const existingKeys = new Set(metadataFields.map((field) => field.key.toLowerCase()));
-    let index = 1;
-    let fieldKey = 'field';
-    while (existingKeys.has(fieldKey.toLowerCase())) fieldKey = `field${++index}`;
-    const type: MetadataFieldType = 'text';
-    const initialValue = '';
+    const key = window.prompt('Metadata field name');
+    if (!key?.trim()) return;
+    const fieldKey = key.trim();
+    if (metadataFields.some((field) => field.key.toLowerCase() === fieldKey.toLowerCase())) return;
+    const typeInput = window.prompt('Field type: text, long text, date, date range, select, multi-select', 'text')?.trim().toLowerCase() ?? 'text';
+    const typeMap: Record<string, MetadataFieldType> = {
+      text: 'text',
+      文本: 'text',
+      'long text': 'longText',
+      longtext: 'longText',
+      长文本: 'longText',
+      总结: 'longText',
+      date: 'date',
+      日期: 'date',
+      'date range': 'dateRange',
+      daterange: 'dateRange',
+      range: 'dateRange',
+      日期范围: 'dateRange',
+      时间范围: 'dateRange',
+      select: 'select',
+      choice: 'select',
+      选择: 'select',
+      单选: 'select',
+      'multi-select': 'multiSelect',
+      multiselect: 'multiSelect',
+      multi: 'multiSelect',
+      多选: 'multiSelect'
+    };
+    const type = typeMap[typeInput] ?? 'text';
+    const initialValue = type === 'multiSelect' ? [] : '';
     setNotebookMetadataFieldType(activeNotebook.id, fieldKey, type);
     updatePageMetadata(activePage.id, (metadata) => ({
       ...metadata,
