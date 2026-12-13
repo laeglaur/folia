@@ -1,0 +1,42 @@
+name: Publish Windows preview
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Windows portable build run
+        required: true
+      commit:
+        description: Full commit SHA of that build
+        required: true
+      tag:
+        description: New Windows preview tag
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify build and download package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_RUN: ${{ inputs.run_id }}
+          BUILD_COMMIT: ${{ inputs.commit }}
+        run: |
+          gh run view "$BUILD_RUN" --json headSha,conclusion,workflowName > /tmp/build.json
+          jq -e --arg sha "$BUILD_COMMIT" '.headSha == $sha and .conclusion == "success" and .workflowName == "Windows portable"' /tmp/build.json
+          gh run download "$BUILD_RUN" --name folia-windows-x64-portable --dir package
+          cd package
+          unzip -t folia-windows-x64-portable.zip
+          sha256sum folia-windows-x64-portable.zip > folia-windows-x64-portable.zip.sha256
+      - name: Publish preview and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_COMMIT: ${{ inputs.commit }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          gh release create "$RELEASE_TAG" --target "$BUILD_COMMIT" --prerelease --title "folia Windows Portable $RELEASE_TAG" --notes-file docs/windows-preview-release.md package/folia-windows-x64-portable.zip package/folia-windows-x64-portable.zip.sha256
