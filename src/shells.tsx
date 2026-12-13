@@ -1,3 +1,5 @@
+import { isTauri } from '@tauri-apps/api/core';
+import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { DeskGuide } from './DeskGuide';
 import {
   useEffect,
@@ -174,6 +176,7 @@ export type PageThumbnailItem = {
 };
 
 type NotebookActions = {
+  movePageToNotebook: (pageId: string, notebookId: string) => void;
   addNotebook: () => void;
   addPage: (notebookId: string) => void;
   selectNotebook: (notebook: Notebook) => void;
@@ -794,6 +797,26 @@ function NotebookList({
     </div>
   );
 
+  const notebookDropProps = (notebookId: string) => ({
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!event.dataTransfer.types.includes('application/page-id')) return;
+      event.preventDefault(); event.stopPropagation();
+      event.dataTransfer.dropEffect = 'move';
+      event.currentTarget.classList.add('page-drop-target');
+    },
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.classList.remove('page-drop-target');
+    },
+    onDrop: (event: DragEvent<HTMLElement>) => {
+      event.currentTarget.classList.remove('page-drop-target');
+      const pageId = event.dataTransfer.getData('application/page-id');
+      if (!pageId) return;
+      event.preventDefault(); event.stopPropagation();
+      actions.movePageToNotebook(pageId, notebookId);
+      setExpandedNotebookIds(current => new Set([...current, notebookId]));
+    }
+  });
+
   const rootDropProps = {
     onDragOver: (event: DragEvent<HTMLElement>) => event.preventDefault(),
     onDrop: (event: DragEvent<HTMLElement>) => {
@@ -811,7 +834,7 @@ function NotebookList({
         {notebooks.map((notebook) => (
           <div className="file-library-node" data-is-directory="true" key={notebook.id}>
             <span className="file-node-background" aria-hidden="true" />
-            <div className={`file-node-row-shell ${notebook.id === selectedNotebookId ? 'selected' : ''}`} data-notebook-id={notebook.id}>
+            <div className={`file-node-row-shell ${notebook.id === selectedNotebookId ? 'selected' : ''}`} data-notebook-id={notebook.id} {...notebookDropProps(notebook.id)}>
               {renderNotebookLabel(notebook)}
               {renderNotebookActions(notebook, 'row-actions file-node-actions')}
             </div>
@@ -826,7 +849,7 @@ function NotebookList({
     <div className="notebook-list" {...rootDropProps}>
       {notebooks.map((notebook) => (
         <div key={notebook.id} className="notebook-tree-node">
-          <div className={`notebook-row-shell ${notebook.id === selectedNotebookId ? 'selected' : ''}`} data-notebook-id={notebook.id}>
+          <div className={`notebook-row-shell ${notebook.id === selectedNotebookId ? 'selected' : ''}`} data-notebook-id={notebook.id} {...notebookDropProps(notebook.id)}>
             {renderNotebookLabel(notebook)}
             {renderNotebookActions(notebook, 'row-actions notebook-row-actions')}
           </div>
@@ -1410,7 +1433,7 @@ export function NativeShell({
 }: BaseShellProps) {
   const gardenAppearance = usePaperShell(shell);
   return (
-    <div style={gardenAppearance.gardenStyle} className={`app-shell garden-background typora-theme ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${outlineOpen ? 'outline-open' : 'outline-collapsed'}`} data-content-theme={contentTheme} data-shell={shell}>
+    <div onDoubleClick={event => { if (event.target === event.currentTarget) gardenAppearance.chooseImage('image'); }} style={gardenAppearance.gardenStyle} className={`app-shell garden-background typora-theme ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${outlineOpen ? 'outline-open' : 'outline-collapsed'}`} data-content-theme={contentTheme} data-shell={shell}>
       <aside className="sidebar">
         <NativeBrandBlock brand={nativeBrand} sidebarView={sidebarView} onSidebarViewChange={onSidebarViewChange} onAddNotebook={notebookActions.addNotebook} onChange={onNativeBrandChange} />
 
@@ -1576,7 +1599,7 @@ export function TyporaShell({
   const shellRef = useBlockFoldAlignment(shell, contentTheme);
 
   return (
-    <div ref={shellRef} style={isPaperTypora ? paper.style : isGardenTypora ? paper.gardenStyle : undefined} className={`typora-app-shell typora-theme ${isPaperTypora ? 'paper-shell' : isGardenTypora ? 'garden-background' : ''} ${outlineOpen ? 'outline-open' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`} data-content-theme={contentTheme} data-shell={shell}>
+    <div ref={shellRef} onDoubleClick={event => { if (event.target === event.currentTarget && (isPaperTypora || isGardenTypora)) paper.chooseImage('image'); }} style={isPaperTypora ? paper.style : isGardenTypora ? paper.gardenStyle : undefined} className={`typora-app-shell typora-theme ${isPaperTypora ? 'paper-shell' : isGardenTypora ? 'garden-background' : ''} ${outlineOpen ? 'outline-open' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`} data-content-theme={contentTheme} data-shell={shell}>
       {isPaperTypora ? <PaperBackdrop collage={shell === 'typora-collage'} custom={Boolean(paper.settings.image.trim())} /> : null}
       <aside id="typora-sidebar" className="typora-sidebar active-tab-files">
         {shell === 'typora-collage' ? <PaperBrand value={paper.settings.brandText} onChange={brandText => paper.update({ brandText })} /> : null}
@@ -1635,7 +1658,7 @@ export function TyporaShell({
         </div>
         {isPaperTypora ? (
           <>
-            <PaperCard settings={paper.settings} footerLayout={{ x: paper.settings.footerX, y: paper.settings.footerY, rotation: paper.settings.footerRotation, scale: paper.settings.footerScale }} onFooterLayoutChange={layout => paper.update({ footerX: layout.x, footerY: layout.y, footerRotation: layout.rotation, footerScale: layout.scale ?? 1 })} onFooterChange={footerText => paper.update({ footerText })} />
+            <PaperCard settings={paper.settings} onImageChange={() => paper.chooseImage('footerImage')} footerLayout={{ x: paper.settings.footerX, y: paper.settings.footerY, rotation: paper.settings.footerRotation, scale: paper.settings.footerScale }} onFooterLayoutChange={layout => paper.update({ footerX: layout.x, footerY: layout.y, footerRotation: layout.rotation, footerScale: layout.scale ?? 1 })} onFooterChange={footerText => paper.update({ footerText })} />
           </>
         ) : null}
       </aside>
@@ -1645,7 +1668,7 @@ export function TyporaShell({
       </main></div>
 
       {shell === 'typora-tilted' && outlineOpen ? <div className="paper-desk-note"><p><PaperEditableText key={shell} layout={{ x: paper.settings.captionX, y: paper.settings.captionY, rotation: paper.settings.captionRotation, scale: paper.settings.captionScale }} onLayoutChange={layout => paper.update({ captionX: layout.x, captionY: layout.y, captionRotation: layout.rotation, captionScale: layout.scale ?? 1 })} value={paper.settings.cardText} onChange={cardText => paper.update({ cardText })} label="背景题字" /></p></div> : null}
-      {shell === 'typora-collage' && outlineOpen ? <><PaperCard settings={paper.settings} pinned /><p className="paper-collage-caption"><PaperEditableText layout={{ x: paper.settings.captionX, y: paper.settings.captionY, rotation: paper.settings.captionRotation, scale: paper.settings.captionScale }} onLayoutChange={layout => paper.update({ captionX: layout.x, captionY: layout.y, captionRotation: layout.rotation, captionScale: layout.scale ?? 1 })} value={paper.settings.cardText} onChange={cardText => paper.update({ cardText })} label="右栏下方题字" /></p></> : null}
+      {shell === 'typora-collage' && outlineOpen ? <><PaperCard settings={paper.settings} onImageChange={() => paper.chooseImage('cardImage')} pinned /><p className="paper-collage-caption"><PaperEditableText layout={{ x: paper.settings.captionX, y: paper.settings.captionY, rotation: paper.settings.captionRotation, scale: paper.settings.captionScale }} onLayoutChange={layout => paper.update({ captionX: layout.x, captionY: layout.y, captionRotation: layout.rotation, captionScale: layout.scale ?? 1 })} value={paper.settings.cardText} onChange={cardText => paper.update({ cardText })} label="右栏下方题字" /></p></> : null}
       {shell === 'typora-collage' && paper.settings.leaves && outlineOpen ? <PaperLeaves /> : null}
       <OutlineDrawer
         heading="Contents"
@@ -1699,6 +1722,32 @@ export function CardWindowPage({
   onDrag: (event: MouseEvent<HTMLElement>) => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const cardElementRef = useRef<HTMLElement | null>(null);
+  const expandedSizeRef = useRef<LogicalSize | null>(null);
+  const resizingRef = useRef(false);
+  const toggleCollapsed = async () => {
+    if (resizingRef.current) return;
+    if (!isTauri()) { setCollapsed(value => !value); return; }
+    resizingRef.current = true;
+    const cardWindow = getCurrentWindow();
+    try {
+      if (!collapsed) {
+        const size = (await cardWindow.innerSize()).toLogical(await cardWindow.scaleFactor());
+        expandedSizeRef.current = size;
+        const header = cardElementRef.current?.querySelector('header');
+        const padding = cardElementRef.current ? getComputedStyle(cardElementRef.current) : null;
+        const height = Math.ceil((header?.getBoundingClientRect().height ?? 32) + parseFloat(padding?.paddingTop ?? '0') + parseFloat(padding?.paddingBottom ?? '0'));
+        await cardWindow.setMinSize(new LogicalSize(240, height));
+        await cardWindow.setSize(new LogicalSize(size.width, height));
+      } else {
+        await cardWindow.setSize(expandedSizeRef.current ?? new LogicalSize(340, 220));
+        await cardWindow.setMinSize(new LogicalSize(240, 140));
+      }
+      setCollapsed(value => !value);
+    } catch (error) {
+      console.warn('Could not resize pinned card.', error);
+    } finally { resizingRef.current = false; }
+  };
   const pendingUpdateRef = useRef<{ html: string; plainText: string } | null>(null);
   const updateTimerRef = useRef<number | null>(null);
   const preview = block.content.plainText.replace(/\s+/g, ' ').trim();
@@ -1730,8 +1779,8 @@ export function CardWindowPage({
   }, []);
 
   return (
-    <main className={`card-window-page typora-theme ${roundPinnedCards ? 'is-rounded' : 'is-square'} ${glowPinnedCards ? 'has-glow' : ''} ${collapsed ? 'is-collapsed' : ''}`} data-content-theme={contentTheme} data-shell={shell}>
-      <header className="card-window-grip" aria-label="Pinned card controls" onDoubleClick={() => setCollapsed((value) => !value)} onMouseDown={(event) => {
+    <main ref={cardElementRef} className={`card-window-page typora-theme ${roundPinnedCards ? 'is-rounded' : 'is-square'} ${glowPinnedCards ? 'has-glow' : ''} ${collapsed ? 'is-collapsed' : ''}`} data-content-theme={contentTheme} data-shell={shell}>
+      <header className="card-window-grip" aria-label="Pinned card controls" onDoubleClick={() => void toggleCollapsed()} onMouseDown={(event) => {
         const target = event.target as HTMLElement | null;
         if (event.detail >= 2) {
           event.preventDefault();

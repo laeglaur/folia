@@ -15,11 +15,16 @@ const resetApp = async () => {
   await page.locator('.composer').last().waitFor({ state: 'visible' });
 };
 const chooseContentTheme = async (theme) => {
+  if (!await page.locator('.content-theme-select').count()) {
+    await page.getByLabel('Open Desk controls').hover();
+    await page.getByRole('button', { name: '外观调整', exact: true }).click();
+  }
   await page.locator('.content-theme-select').first().evaluate((element, value) => {
     element.value = value;
     element.dispatchEvent(new Event('change', { bubbles: true }));
   }, theme);
   await page.waitForFunction((expected) => document.documentElement.dataset.contentTheme === expected, theme);
+  await page.getByLabel('关闭外观调整').click();
 };
 const ensureToolbarVisible = async () => {
   await page.locator('label.view-toggle', { hasText: 'Toolbar' }).locator('input').evaluate((input) => {
@@ -521,9 +526,9 @@ const collapsedHtml = await collapseComposer.evaluate((node) => node.innerHTML);
 checks.persistedListCollapse = collapsedHtml.includes('data-list-collapsed="true"');
 
 await resetApp();
-await page.getByLabel('New page').click();
+await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Parent ops');
-await page.getByLabel('New page').click();
+await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Child ops');
 const childButton = page.getByRole('button', { name: /Child ops/ }).first();
 await childButton.focus();
@@ -546,7 +551,7 @@ await page.keyboard.press('Delete');
 await page.waitForTimeout(80);
 const stateAfterBarePageDelete = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
 checks.pageBareDeleteDoesNotDelete = stateAfterBarePageDelete.pages.some((storedPage) => storedPage.title === 'Parent ops copy');
-await page.keyboard.press(`${modKey}+Backspace`);
+await page.keyboard.press('Alt+Backspace');
 await page.waitForFunction(() => {
   const state = JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}');
   return !state.pages?.some((storedPage) => storedPage.title === 'Parent ops copy');
@@ -554,24 +559,25 @@ await page.waitForFunction(() => {
 const stateAfterPageDelete = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
 checks.pageTreeDelete = !stateAfterPageDelete.pages.some((storedPage) => storedPage.title === 'Parent ops copy') &&
   stateAfterPageDelete.pages.some((storedPage) => storedPage.title === 'Parent ops');
-await page.getByLabel('New page').click();
+await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Delete from selected row');
 await page.getByRole('button', { name: /^Delete from selected row$/ }).first().click();
-await page.locator('.workspace').click({ position: { x: 8, y: 8 } });
+await page.locator('.typora-workspace, .workspace').first().click({ position: { x: 8, y: 8 } });
 await page.keyboard.press('Backspace');
 await page.waitForTimeout(80);
 const stateAfterBareSelectedPageBackspace = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
 checks.pageBareBackspaceDoesNotDeleteSelectedPage = stateAfterBareSelectedPageBackspace.pages.some((storedPage) => storedPage.title === 'Delete from selected row');
-await page.keyboard.press(`${modKey}+Backspace`);
+await page.keyboard.press('Alt+Backspace');
 await page.waitForFunction(() => {
   const state = JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}');
   return !state.pages?.some((storedPage) => storedPage.title === 'Delete from selected row');
 });
 const stateAfterSelectedPageBackspace = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
 checks.pageCommandBackspaceDeletesSelectedPage = !stateAfterSelectedPageBackspace.pages.some((storedPage) => storedPage.title === 'Delete from selected row');
-await page.getByLabel('New page').click();
+await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Delete from icon');
-await page.getByLabel('Delete page Delete from icon').click();
+await page.getByLabel('More actions for Delete from icon', {exact:true}).click();
+await page.getByRole('menuitem', {name:'Delete Page',exact:true}).click();
 await page.waitForFunction(() => {
   const state = JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}');
   return !state.pages?.some((storedPage) => storedPage.title === 'Delete from icon');
@@ -579,7 +585,7 @@ await page.waitForFunction(() => {
 const stateAfterPageIconDelete = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
 checks.pageIconDelete = !stateAfterPageIconDelete.pages.some((storedPage) => storedPage.title === 'Delete from icon');
 
-await page.getByLabel('New page').click();
+await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Page click rename source');
 await page.getByRole('button', { name: /^Page click rename source$/ }).first().dblclick();
 const pageRenameInput = page.getByLabel('Rename page Page click rename source').first();
@@ -593,12 +599,12 @@ const stateAfterPageRename = await page.evaluate(() => JSON.parse(localStorage.g
 checks.pageDoubleClickRename = stateAfterPageRename.pages.some((storedPage) => storedPage.title === 'Page click renamed') &&
   stateAfterPageRename.operations.some((operation) => operation.kind === 'page.rename' && operation.payload?.title === 'Page click renamed');
 
-await page.getByLabel('New page').click();
+await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Draft cache first');
 const draftCacheComposer = page.locator('.composer').last();
 await draftCacheComposer.click();
 await page.keyboard.type('unsaved composer draft');
-await page.getByLabel('New page').click();
+await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Draft cache second');
 await page.getByRole('button', { name: /^Draft cache first$/ }).first().click();
 await page.waitForFunction(() => document.querySelector('.composer')?.textContent?.includes('unsaved composer draft'));
@@ -615,13 +621,15 @@ await page.evaluate(() => {
 });
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.locator('.page-title').waitFor({ state: 'visible' });
-await page.getByRole('button', { name: /^Child ops$/ }).first().click();
+await page.getByRole('button', { name: 'Notebook', exact: true }).click();
+await page.locator('.page-node-content').filter({ hasText: /^Child ops$/ }).first().click();
 await page.locator('.composer').last().click();
 await page.keyboard.type('copy delete body');
 await page.keyboard.press('Shift+Enter');
-await page.getByRole('button', { name: /^Child ops$/ }).first().focus();
-await page.keyboard.press(`${modKey}+C`);
-await page.keyboard.press(`${modKey}+V`);
+await page.waitForFunction(() => document.querySelector('.composer')?.textContent?.trim() === '');
+await page.getByRole('button', { name: /^Child ops$/ }).first().click();
+await page.locator('.page-node-content').filter({ hasText: /^Child ops$/ }).first().click({ button: 'right' });
+await page.getByRole('menuitem', { name: 'Duplicate Page', exact: true }).click();
 await page.waitForFunction(() => {
   const state = JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}');
   return state.pages?.filter((storedPage) => storedPage.title === 'Child ops copy').length === 1;
@@ -631,7 +639,7 @@ const childPageCopy = stateAfterBlockPageCopy.pages.find((storedPage) => storedP
 const copiedBlock = stateAfterBlockPageCopy.blocks.find((block) => childPageCopy?.blockIds?.includes(block.id));
 checks.pageDuplicateCopiesBlocks = Boolean(copiedBlock?.content?.plainText?.includes('copy delete body'));
 await page.getByRole('button', { name: /^Child ops copy$/ }).first().focus();
-await page.keyboard.press(`${modKey}+Backspace`);
+await page.keyboard.press('Alt+Backspace');
 await page.waitForFunction(() => {
   const state = JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}');
   return !state.pages?.some((storedPage) => storedPage.title === 'Child ops copy');
@@ -651,7 +659,8 @@ const stateAfterNotebookRename = await page.evaluate(() => JSON.parse(localStora
 checks.notebookRename = stateAfterNotebookRename.notebooks.some((notebook) => notebook.name === 'Renamed notebook') &&
   stateAfterNotebookRename.operations.some((operation) => operation.kind === 'notebook.rename' && operation.payload?.name === 'Renamed notebook');
 
-await page.getByLabel('Duplicate notebook Renamed notebook').click();
+await page.getByRole('button', {name:'Renamed notebook',exact:true}).click({button:'right'});
+await page.getByRole('menuitem', {name:'Duplicate notebook',exact:true}).click();
 await page.waitForFunction(() => {
   const state = JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}');
   return state.notebooks?.some((notebook) => notebook.name === 'Renamed notebook copy');
@@ -659,7 +668,8 @@ await page.waitForFunction(() => {
 const stateAfterNotebookCopy = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
 const notebookCopy = stateAfterNotebookCopy.notebooks.find((notebook) => notebook.name === 'Renamed notebook copy');
 checks.notebookDuplicate = Boolean(notebookCopy && notebookCopy.pageIds.length >= 2 && stateAfterNotebookCopy.pages.some((storedPage) => storedPage.notebookId === notebookCopy.id && storedPage.title === 'Parent ops'));
-await page.getByLabel('Delete notebook Renamed notebook copy').click();
+await page.getByRole('button', {name:'Renamed notebook copy',exact:true}).click({button:'right'});
+await page.getByRole('menuitem', {name:'Delete notebook',exact:true}).click();
 await page.waitForFunction(() => {
   const state = JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}');
   return !state.notebooks?.some((notebook) => notebook.name === 'Renamed notebook copy');

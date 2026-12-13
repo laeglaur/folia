@@ -7,7 +7,7 @@
   --typora-editor-page-padding: 8px 0 88px;
   --typora-editor-control-bg: color-mix(in srgb, var(--typora-shell-panel) 78%, transparent);
   --typora-editor-control-hover-bg: color-mix(in srgb, var(--typora-shell-ink) 9%, transparent);
-  --typora-editor-toolbar-bg: color-mix(in srgb, var(--typora-shell-panel) 86%, transparent);
+  --typora-editor-toolbar-bg: var(--theme-surface-solid, #fffdf7);
   --typora-editor-toolbar-border: color-mix(in srgb, var(--typora-shell-divider) 82%, transparent);
   --typora-editor-block-border: 1px solid var(--typora-editor-toolbar-border);
   --typora-editor-block-divider-color: var(--hr-color, var(--hr-border-color, var(--ravel-hr-color, var(--border-color, var(--table-border-color, var(--typora-shell-divider))))));

@@ -454,6 +454,19 @@ function PageMetadataFieldEditor({
   );
 }
 
+function PageTitleInput({ title, onCommit }: { title: string; onCommit: (title: string) => void }) {
+  const [draft, setDraft] = useState(title);
+  useEffect(() => setDraft(title), [title]);
+  return <input className="page-title" value={draft} aria-label="Page title"
+    onChange={event => setDraft(event.target.value)}
+    onBlur={() => { const next = draft.trim() || title; setDraft(next); if (next !== title) onCommit(next); }}
+    onKeyDown={event => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === 'Enter') event.currentTarget.blur();
+      if (event.key === 'Escape') { setDraft(title); event.preventDefault(); }
+    }} />;
+}
+
 function WriteSurface({
   activePage,
   temporaryMarkdownPage,
@@ -522,7 +535,7 @@ function WriteSurface({
     <section className={`page-surface typora-content-surface typora-write ${showBlockBorders ? 'show-block-borders' : ''}`} id="write">
       <div className={`page-title-row ${activePage.metadata.emoji ? 'has-page-emoji' : ''}`}>
         {activePage.metadata.emoji ? <EmojiImage emoji={activePage.metadata.emoji} className="page-title-emoji" decorative /> : null}
-        <input className="page-title" value={activePage.title} onChange={(event) => onRenamePage(event.target.value)} aria-label="Page title" />
+        <PageTitleInput key={activePage.id} title={activePage.title} onCommit={onRenamePage} />
         {temporaryMarkdownPage ? (
           <div className="temporary-markdown-actions">
             <span className="temporary-markdown-badge" title={temporaryMarkdownPage.sourcePath}>Temporary MD</span>
@@ -545,7 +558,7 @@ function WriteSurface({
           )) : null}
           {canAddMetadataField ? (
             <button className="page-metadata-add" type="button" onClick={onAddMetadataField} aria-label="Add metadata field">
-              <Plus size={14} />
+              <Plus size={14} /> Add metadata
             </button>
           ) : null}
           {showMetadata ? longMetadataFields.map((field) => (
@@ -673,6 +686,7 @@ type CalendarWorkspaceProps = {
   onMoveMonth: (delta: number) => void;
   onJumpToBlock: (pageId: string, blockId: string) => void;
   onOpenPage: (pageId: string) => void;
+  onAddPageMetadata: (pageId: string) => void;
   onCreatePageForDate: (date: string) => void;
   onPageDateSourcesChange: (dateSources: NotebookCalendarDateSource[]) => void;
   onPageVisibleFieldsChange: (fields: string[]) => void;
@@ -693,6 +707,7 @@ function CalendarWorkspace({
   onMoveMonth,
   onJumpToBlock,
   onOpenPage,
+  onAddPageMetadata,
   onCreatePageForDate,
   onPageDateSourcesChange,
   onPageVisibleFieldsChange,
@@ -906,11 +921,14 @@ function CalendarWorkspace({
             );
           })}
           {mode === 'pages' ? pageSegments.map((segment) => (
-            <button
+            <div
               className={`calendar-range-entry collection-calendar-entry ${colorClass(segment.entry)} ${segment.startsInWeek ? 'starts-in-week' : 'continues-from-before'} ${segment.endsInWeek ? 'ends-in-week' : 'continues-after'}`}
               key={segment.key}
-              type="button"
-              onClick={() => onOpenPage(segment.entry.page.id)}
+              draggable
+              onDragStart={event => {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('application/page-id', segment.entry.page.id);
+              }}
               title={`${segment.entry.title}: ${segment.entry.startDate} to ${segment.entry.endDate}`}
               style={{
                 gridColumn: `${segment.columnStart} / ${segment.columnEnd}`,
@@ -918,6 +936,7 @@ function CalendarWorkspace({
                 '--calendar-range-lane': segment.lane
               } as CSSProperties}
             >
+              <button className="calendar-page-open" type="button" onClick={() => onOpenPage(segment.entry.page.id)}>
               <span>{segment.entry.colorKey || title}</span>
               <strong>{segment.entry.title}</strong>
               {segment.entry.fields.length ? (
@@ -930,7 +949,9 @@ function CalendarWorkspace({
                   ))}
                 </div>
               ) : null}
-            </button>
+              </button>
+              <button className="calendar-page-metadata" type="button" aria-label={`Add metadata to ${segment.entry.title}`} onClick={() => onAddPageMetadata(segment.entry.page.id)} title="Add metadata field"><Plus size={13} /> Metadata</button>
+            </div>
           )) : null}
         </div>
       </div>

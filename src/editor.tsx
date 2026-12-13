@@ -1,6 +1,6 @@
 import { MixedListInput, sinkAcrossListTypes, liftAcrossListTypes } from './mixed-lists';
-import { useEffect, useRef } from 'react';
-import { Bold, Braces, CheckSquare, ChevronRight, Highlighter, Indent, Italic, Keyboard, List, ListOrdered, Outdent, Paperclip, Quote, Sigma, Strikethrough, Table2, Type, Underline as UnderlineIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bold, Pilcrow, RotateCcw, Braces, CheckSquare, ChevronRight, Highlighter, Indent, Italic, Keyboard, List, ListOrdered, Outdent, Paperclip, Quote, Sigma, Strikethrough, Table2, Type, Underline as UnderlineIcon } from 'lucide-react';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
@@ -37,6 +37,7 @@ declare global {
 }
 
 export type ToolbarCommand =
+  | 'paragraph'
   | 'bold'
   | 'italic'
   | 'underline'
@@ -731,11 +732,17 @@ const pastedInlineColors = (element: HTMLElement) => {
   return { color, backgroundColor };
 };
 
+const sanitizeFontSize = (value: string | null | undefined) => {
+  const size = (value ?? '').trim();
+  return /^(?:[8-9]|[1-6][0-9]|7[0-2])px$/.test(size) ? size : null;
+};
+
 const pastedInlineStyle = (element: HTMLElement) => {
   const { color, backgroundColor } = pastedInlineColors(element);
   return [
     color ? `color: ${color}` : '',
-    backgroundColor ? `background-color: ${backgroundColor}` : ''
+    backgroundColor ? `background-color: ${backgroundColor}` : '',
+    sanitizeFontSize(element.style.fontSize) ? `font-size: ${sanitizeFontSize(element.style.fontSize)}` : ''
   ].filter(Boolean).join('; ');
 };
 
@@ -797,15 +804,14 @@ const applyPastedClassColors = (doc: Document) => {
 };
 
 const escapeCodeBlockText = (value: string) =>
-  escapeHtml(normalizeEscapedNbsp(value).replace(/\t/g, '    '))
-    .replace(/ /g, '&nbsp;')
-    .replace(/\n/g, '<br>');
+  escapeHtml(normalizeEscapedNbsp(value));
 
 const PastedTextStyle = Mark.create({
   name: 'pastedTextStyle',
 
   addAttributes() {
     return {
+      fontSize: { default: null, parseHTML: (element: HTMLElement) => sanitizeFontSize(element.style.fontSize), renderHTML: () => ({}) },
       color: {
         default: null,
         parseHTML: (element: HTMLElement) =>
@@ -837,9 +843,10 @@ const PastedTextStyle = Mark.create({
   renderHTML({ mark, HTMLAttributes }) {
     const style = [
       mark.attrs.color ? `color: ${mark.attrs.color}` : '',
-      mark.attrs.backgroundColor ? `background-color: ${mark.attrs.backgroundColor}` : ''
+      mark.attrs.backgroundColor ? `background-color: ${mark.attrs.backgroundColor}` : '',
+      sanitizeFontSize(mark.attrs.fontSize) ? `font-size: ${mark.attrs.fontSize}` : ''
     ].filter(Boolean).join('; ');
-    return ['span', mergeAttributes(HTMLAttributes, style ? { style } : {}), 0];
+    return ['span', mergeAttributes(HTMLAttributes, style ? { style, 'data-folia-color': 'true' } : {}), 0];
   }
 });
 
@@ -1169,6 +1176,8 @@ const NotebookCodeBlock = CodeBlockLowlight.extend({
 
   code: false,
 
+  whitespace: 'pre',
+
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -1206,7 +1215,7 @@ const NotebookCodeBlock = CodeBlockLowlight.extend({
   },
 
   addProseMirrorPlugins() {
-    return [];
+    return this.parent?.() ?? [];
   }
 });
 
@@ -1513,10 +1522,15 @@ const normalizePastedCodeBlocks = (doc: Document) => {
     if (isPastedCopyControl(element)) element.remove();
   });
 
+  doc.querySelectorAll<HTMLElement>('pre [class*=hljs], pre [class*=token], pre [style]').forEach(element => {
+    if (element.hasAttribute('data-folia-color') || element.tagName === 'MARK') return;
+    element.style.removeProperty('color');
+    element.style.removeProperty('background-color');
+  });
   doc.querySelectorAll<HTMLElement>('pre').forEach((pre) => {
     const codeElements = Array.from(pre.querySelectorAll<HTMLElement>('code'));
     const language = pastedCodeLanguage(codeElements[0] ?? pre);
-    const hasStyledCode = Array.from(pre.querySelectorAll<HTMLElement>('span, font'))
+    const hasStyledCode = Boolean(pre.querySelector('strong, b, em, i, u, s, del, mark')) || Array.from(pre.querySelectorAll<HTMLElement>('span, font'))
       .some((element) => Boolean(pastedInlineStyle(element)));
     const text = codeLikeText(
       codeElements.length
@@ -1607,6 +1621,7 @@ const normalizePastedHtml = (html: string) => {
 
     const styledSpan = doc.createElement('span');
     styledSpan.setAttribute('style', safeStyle);
+    if (element.hasAttribute('data-folia-color')) styledSpan.setAttribute('data-folia-color', 'true');
     while (element.firstChild) styledSpan.appendChild(element.firstChild);
     element.replaceWith(styledSpan);
   });
@@ -2025,7 +2040,7 @@ const richInlineHtmlForCodeBlock = (html: string) => {
     if (!(node instanceof HTMLElement)) return Array.from(node.childNodes).map(walk).join('');
 
     const tag = node.tagName.toLowerCase();
-    if (tag === 'br') return '<br>';
+    if (tag === 'br') return '\n';
     if (tag === 'pre') {
       const body = Array.from(node.childNodes).map(walk).join('');
       return body || escapeCodeBlockText(node.textContent ?? '');
@@ -2035,13 +2050,13 @@ const richInlineHtmlForCodeBlock = (html: string) => {
     }
 
     const body = Array.from(node.childNodes).map(walk).join('');
-    if (codeRichPasteBlockTags.has(tag)) return body ? `${body}<br>` : '<br>';
+    if (codeRichPasteBlockTags.has(tag)) return body ? `${body}\n` : '\n';
     if (tag === 'code') return body;
     if (!codeRichPasteInlineTags.has(tag)) return body;
     return `<${tag}${codeRichPasteAttributes(node)}>${body}</${tag}>`;
   };
 
-  return Array.from(doc.body.childNodes).map(walk).join('').replace(/(?:<br>)+$/g, '');
+  return Array.from(doc.body.childNodes).map(walk).join('').replace(/\n$/, '');
 };
 
 const insertPlainTextPreservingBreaks = (editor: Editor, text: string) => {
@@ -2100,16 +2115,11 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
   const text = normalizePastedText(clipboard.getData('text/plain'));
 
   if (insideCodeBlock) {
-    const pastedTextHtml = !html && text ? htmlFragmentFromPastedText(text) : null;
-    const richSourceHtml = html
-      || pastedTextHtml
-      || (markdown ? markdownToRichHtml(markdown) : '')
-      || (markdownishText(text) ? markdownToRichHtml(text) : '');
-    if (richSourceHtml) {
-      const inlineHtml = richInlineHtmlForCodeBlock(richSourceHtml);
+    if (html) {
+      const inlineHtml = richInlineHtmlForCodeBlock(html);
       if (inlineHtml) {
         event.preventDefault();
-        editor.chain().focus().insertContent(inlineHtml).run();
+        editor.chain().focus().insertContent(inlineHtml, { parseOptions: { preserveWhitespace: 'full' } }).run();
         return true;
       }
     }
@@ -2191,32 +2201,15 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
 
 const handleRichCopy = (editor: Editor | null, event: ClipboardEvent) => {
   if (!editor) return false;
-  // WebView2 can ignore clipboardData.setData() after preventDefault().
-  // Let Windows perform the native copy; the browser still preserves the
-  // selected rich content in the clipboard.
-  if (isTauri() && /Win/i.test(navigator.platform)) return false;
+  syncDomSelectionToEditor(editor);
   const clipboard = event.clipboardData;
   if (!clipboard || editor.state.selection.empty) return false;
   const selection = window.getSelection();
-  const hasDomSelection = Boolean(
-    selection &&
-    selection.rangeCount > 0 &&
-    !selection.isCollapsed &&
-    editor.view.dom.contains(selection.anchorNode) &&
-    editor.view.dom.contains(selection.focusNode)
-  );
 
   const container = document.createElement('div');
-  const serializer = (editor.view as unknown as {
-    clipboardSerializer?: { serializeFragment: (fragment: unknown) => globalThis.Node };
-  }).clipboardSerializer;
   const slice = editor.state.selection.content();
-  const serialized = serializer?.serializeFragment(slice.content);
-  if (serialized) {
-    container.appendChild(serialized);
-  } else if (selection && hasDomSelection) {
-    container.appendChild(selection.getRangeAt(0).cloneContents());
-  }
+  const serialized = editor.view.serializeForClipboard(slice).dom;
+  while (serialized.firstChild) container.appendChild(serialized.firstChild);
   container.querySelectorAll('.code-block-summary, .code-fold-button, .code-language-select').forEach((element) => element.remove());
   const listItems = Array.from(container.children).filter((child): child is HTMLLIElement => child instanceof HTMLLIElement);
   if (listItems.length && listItems.length === container.children.length) {
@@ -2238,7 +2231,16 @@ const handleRichCopy = (editor: Editor | null, event: ClipboardEvent) => {
   const markdown = htmlToMarkdown(html);
   clipboard.setData('text/html', html);
   clipboard.setData('text/markdown', markdown);
-  clipboard.setData('text/plain', markdown);
+  const plainText = isSelectionInsideCodeBlock(editor)
+    ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n', '\n').replace(/\u00a0/g, ' ')
+    : markdown;
+  clipboard.setData('text/plain', plainText);
+  if (isTauri() && /Win/i.test(navigator.platform) && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+    void navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }),
+      'text/plain': new Blob([plainText], { type: 'text/plain' })
+    })]).catch(error => console.warn('Could not write through the asynchronous clipboard API.', error));
+  }
   event.preventDefault();
   return true;
 };
@@ -2855,7 +2857,7 @@ const createEditorExtensions = (
   MixedListInput,
   BlockIndent,
   IdeographicSpaceInput.configure({ shouldUseIdeographicSpace }),
-  Highlight,
+  Highlight.configure({ multicolor: true }),
   Underline,
   PastedTextStyle,
   TerminalSnippet,
@@ -3269,8 +3271,33 @@ function Toolbar({
   applyHighlight: () => void;
   applyInlineCode: () => void;
 }) {
+  const [fontSize, setFontSize] = useState('');
+  useEffect(() => {
+    const editor = window.__notebookActiveMathEditor;
+    const syncSize = () => setFontSize(editor?.getAttributes('pastedTextStyle').fontSize ?? '');
+    syncSize();
+    editor?.on('selectionUpdate', syncSize);
+    editor?.on('transaction', syncSize);
+    return () => { editor?.off('selectionUpdate', syncSize); editor?.off('transaction', syncSize); };
+  });
   return (
     <div className="format-toolbar" aria-label="Formatting toolbar">
+      <button className="tool-button text-tool" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('paragraph')} title="正文 / Paragraph"><Pilcrow size={16} /></button>
+      {[{ name: 'Warm highlight', color: '#574315', background: '#fff09b' }, { name: 'Green highlight', color: '#234b35', background: '#d9efd9' }, { name: 'Blue text', color: '#3169a0', background: null }, { name: 'Red text', color: '#b74040', background: null }].map(preset => (
+        <button key={preset.name} className="tool-button color-preset" type="button" title={preset.name} aria-label={preset.name}
+          style={{ color: preset.color, backgroundColor: preset.background ?? undefined }} onMouseDown={event => event.preventDefault()}
+          onClick={() => window.__notebookActiveMathEditor?.chain().focus().setMark('pastedTextStyle', { color: preset.color, backgroundColor: null }).unsetHighlight().setHighlight({ color: preset.background ?? 'transparent' }).run()}><Type size={16} /></button>
+      ))}
+      <label title="文字颜色" className="toolbar-color"><Type size={16} /><input type="color" aria-label="Text color" defaultValue="#333333" onChange={event => window.__notebookActiveMathEditor?.chain().focus().setMark('pastedTextStyle', { color: event.target.value }).run()} /></label>
+      <label title="高光颜色" className="toolbar-color"><Highlighter size={16} /><input type="color" aria-label="Highlight color" defaultValue="#fff09b" onChange={event => window.__notebookActiveMathEditor?.chain().focus().setHighlight({ color: event.target.value }).run()} /></label>
+      <button className="tool-button text-tool" type="button" title="Reset text colors" onMouseDown={event => event.preventDefault()} onClick={() => window.__notebookActiveMathEditor?.chain().focus().setMark('pastedTextStyle', { color: null, backgroundColor: null }).unsetHighlight().run()}><RotateCcw size={16} /></button>
+      <select className="toolbar-font-size" aria-label="Font size" value={fontSize} onChange={event => {
+        setFontSize(event.target.value);
+        window.__notebookActiveMathEditor?.chain().focus().setMark('pastedTextStyle', { fontSize: event.target.value || null }).run();
+      }}>
+        <option value="">字号 · 默认</option>{[12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 72].map(size => <option key={size} value={`${size}px`}>{size} px</option>)}
+      </select>
+      <span className="toolbar-divider" />
       <button className="tool-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('bold')} title="Bold: Command B"><Bold size={16} /></button>
       <button className="tool-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('italic')} title="Italic: Command I"><Italic size={16} /></button>
       <button className="tool-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('underline')} title="Underline"><UnderlineIcon size={16} /></button>

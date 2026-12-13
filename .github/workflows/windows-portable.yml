@@ -16,6 +16,9 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: node scripts/portable-paths-smoke.mjs
+      - name: Test Windows terminal clipboard formats
+        shell: powershell
+        run: powershell.exe -NoProfile -NonInteractive -STA -File scripts/windows-terminal-clipboard-smoke.ps1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

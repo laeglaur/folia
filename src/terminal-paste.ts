@@ -343,12 +343,16 @@ export const TerminalSnippet = Node.create({
   }; }
 });
 
+const terminalPasteInFlight = new WeakSet<Editor>();
+
 export async function pasteOriginalTerminal(editor: Editor) {
+  if (terminalPasteInFlight.has(editor)) return;
+  terminalPasteInFlight.add(editor);
   const doc = editor.state.doc;
   const { from, to } = editor.state.selection;
   try {
     let html = '', text = '';
-    if (isTauri() && /Mac/i.test(navigator.platform)) {
+    if (isTauri() && /Mac|Win/i.test(navigator.platform)) {
       const data = await invoke<{ html: string; text: string }>('read_terminal_clipboard');
       html = data.html; text = data.text;
     } else {
@@ -358,9 +362,10 @@ export async function pasteOriginalTerminal(editor: Editor) {
         if (html || text) break;
       }
     }
-    if (!html) throw new Error('剪贴板没有可读取的 HTML 格式内容。请在来源应用中复制带样式的文本，或使用 Cmd/Ctrl+V 普通粘贴。仅 RTF 格式的转换目前只支持 macOS 桌面版。');
+    if (!html && !text) throw new Error('剪贴板里没有终端文本，请先在终端中复制内容，再按 Cmd/Ctrl+Alt+V。');
     const fragment = cleanTerminalHtml(html, text);
     if (editor.isDestroyed || !editor.state.doc.eq(doc)) throw new Error('读取剪贴板期间正文已变化，请重新粘贴。');
     editor.chain().focus().insertContentAt({ from, to }, { type: 'terminalSnippet', attrs: { fragment } }).run();
   } catch (error) { window.alert(error instanceof Error ? error.message : String(error)); }
+  finally { terminalPasteInFlight.delete(editor); }
 }

@@ -20,6 +20,22 @@ function load(shell: string): Settings {
   } catch { return { ...defaults }; }
 }
 const backgroundImage = (url: string) => url.trim() ? `url(${JSON.stringify(url.trim())})` : 'none';
+async function importAppearanceImage(file: File) {
+  let imageFile = file;
+  if (!isTauri()) {
+    const bitmap = await createImageBitmap(file);
+    const ratio = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas'); canvas.width = Math.round(bitmap.width * ratio); canvas.height = Math.round(bitmap.height * ratio);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error()), 'image/webp', .85));
+    imageFile = new File([blob], 'background.webp', { type: blob.type });
+  }
+  const imported = await importAttachmentFile(imageFile);
+  // Check capacity before applying a browser-stored image.
+  if (!isTauri()) { localStorage.setItem('folia.imageImportCheck', imported.src); localStorage.removeItem('folia.imageImportCheck'); }
+  return imported.src;
+}
+
 export function usePaperShell(shell: string) {
   const [all, setAll] = useState<Record<string, Settings>>(() => ({
     'native-garden': load('native-garden'), 'typora-garden': load('typora-garden'), 'typora-tilted': load('typora-tilted'), 'typora-collage': load('typora-collage')
@@ -43,7 +59,19 @@ export function usePaperShell(shell: string) {
     '--garden-desk-color': settings.customDesk ? settings.background : 'transparent',
     '--garden-desk-image': backgroundImage(settings.image), '--garden-desk-opacity': settings.opacity
   } as CSSProperties;
-  return { settings, update, style, gardenStyle };
+  const chooseImage = (key: 'image' | 'footerImage' | 'cardImage') => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try { update({ [key]: await importAppearanceImage(file) }); }
+      catch { window.alert('图片未能保存，请尝试较小的图片。'); }
+    };
+    input.click();
+  };
+  return { settings, update, style, gardenStyle, chooseImage };
 }
 function AppearanceImage({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -57,19 +85,8 @@ function AppearanceImage({ label, value, onChange }: { label: string; value: str
       if (!file) return;
       setError(''); setBusy(true);
       try {
-        let imageFile = file;
-        if (!isTauri()) {
-          const bitmap = await createImageBitmap(file);
-          const ratio = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
-          const canvas = document.createElement('canvas'); canvas.width = Math.round(bitmap.width * ratio); canvas.height = Math.round(bitmap.height * ratio);
-          canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-          const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error()), 'image/webp', .85));
-          imageFile = new File([blob], 'background.webp', { type: blob.type });
-        }
-        const imported = await importAttachmentFile(imageFile);
-        // Check capacity before applying a browser-stored image.
-        if (!isTauri()) { localStorage.setItem('folia.imageImportCheck', imported.src); localStorage.removeItem('folia.imageImportCheck'); }
-        onChange(imported.src);
+        const src = await importAppearanceImage(file);
+        onChange(src);
       } catch { setError('图片未能保存，请尝试较小的图片或使用图片 URL。'); }
       finally { setBusy(false); }
     }} />
@@ -137,10 +154,10 @@ export function PaperBackdrop({ collage, custom }: { collage: boolean; custom: b
 export function PaperBrand({ value, onChange }: EditableTextProps) {
   return <div className="paper-brand"><PaperSprite name="newSprig" /><PaperEditableText value={value} onChange={onChange} label="左栏品牌文字" /></div>;
 }
-export function PaperCard({ settings, pinned = false, onFooterChange, footerLayout, onFooterLayoutChange }: { settings: Settings; pinned?: boolean; onFooterChange?: (text: string) => void; footerLayout?: TextLayout; onFooterLayoutChange?: (layout: TextLayout) => void }) {
+export function PaperCard({ settings, onImageChange, pinned = false, onFooterChange, footerLayout, onFooterLayoutChange }: { settings: Settings; onImageChange?: () => void; pinned?: boolean; onFooterChange?: (text: string) => void; footerLayout?: TextLayout; onFooterLayoutChange?: (layout: TextLayout) => void }) {
   const customImage = (pinned ? settings.cardImage : settings.footerImage).trim();
   return <div className={pinned ? 'paper-pinned-card' : `paper-sidebar-footer ${customImage ? 'has-custom-image' : ''}`}>
-    <div className="paper-card-image" style={{ backgroundImage: customImage ? backgroundImage(customImage) : undefined }}>
+    <div className="paper-card-image" role="button" tabIndex={0} title="双击更换图片" aria-label={pinned ? "更换挂画图片" : "更换左下背景图片"} onDoubleClick={event => { event.stopPropagation(); onImageChange?.(); }} onKeyDown={event => { if (event.key === 'Enter') onImageChange?.(); }} style={{ backgroundImage: customImage ? backgroundImage(customImage) : undefined }}>
       {!customImage ? <PaperSprite name={pinned ? 'mountains' : 'landscape'} /> : null}
     </div>
     {!pinned ? <p>{onFooterChange ? <PaperEditableText value={settings.footerText} onChange={onFooterChange} label="左栏下方文字" layout={footerLayout} onLayoutChange={onFooterLayoutChange} /> : settings.footerText}</p> : null}

@@ -1419,7 +1419,10 @@ button.delete-notebook-button {
 }
 
 .page-metadata-add {
-  width: 28px;
+  width: auto;
+  padding: 0 8px;
+  gap: 4px;
+  grid-auto-flow: column;
   height: 28px;
   display: inline-grid;
   place-items: center;
@@ -1921,9 +1924,9 @@ button.delete-notebook-button {
 .block-content p,
 .composer p {
   margin: 0 0 10px;
-  text-align: justify;
+  text-align: start;
   text-align-last: auto;
-  text-justify: inter-ideograph;
+  overflow-wrap: anywhere;
 }
 
 .block-content h1,
@@ -3988,3 +3991,88 @@ body.notebook-table-column-resizing * {
 .widget-picker article p { margin: 6px 0 10px; font-size: 13px; line-height: 1.55; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .widget-picker article div { display: flex; gap: 10px; }
 .widget-picker button { padding: 6px 10px; border: 1px solid #8885; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+
+.toolbar-color { display: inline-flex; align-items: center; gap: 3px; }
+.toolbar-color input { width: 22px; height: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+
+.typora-block-doc pre [data-folia-color] [class*="hljs-"] { color: inherit; }
+
+.page-drop-target { outline: 2px solid var(--accent, #6684b7); outline-offset: -2px; background: rgba(100, 140, 190, .16); }
+.calendar-page-open { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.calendar-page-metadata { display: inline-flex; align-items: center; gap: 3px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 10px; cursor: pointer; }
+.metadata-dialog-backdrop { position: fixed; inset: 0; z-index: 10000; background: color-mix(in srgb, #000 28%, transparent); display: grid; place-items: center; }
+.metadata-dialog { box-sizing: border-box; width: min(380px, calc(100vw - 44px)); overflow: hidden; border: var(--overlay-border); border-radius: var(--overlay-radius); background: var(--overlay-background); color: var(--overlay-ink); box-shadow: var(--overlay-shadow); font: inherit; }
+.metadata-dialog-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--line-soft); }
+.metadata-dialog-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.metadata-dialog-head p { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
+.metadata-dialog label { display: grid; gap: 7px; margin: 16px 18px; font-size: 12px; color: var(--muted); }
+.metadata-dialog input, .metadata-dialog select { box-sizing: border-box; min-height: 34px; padding: 7px 9px; width: 100%; border: 1px solid var(--input-border, var(--line)); border-radius: 7px; background: var(--input-background, var(--chip)); color: var(--ink); font: inherit; outline: none; }
+.metadata-dialog input:focus, .metadata-dialog select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent); }
+.metadata-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line-soft); }
+.metadata-dialog-foot button { padding: 7px 12px; font-size: 12px; cursor: pointer; }
+.metadata-dialog [role=alert] { margin: 12px 18px; font-size: 12px; color: #bf3030; }
+.toolbar-font-size { height: 27px; max-width: 100px; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--overlay-background); color: var(--ink); font: inherit; font-size: 11px; }
+.color-preset { border-radius: 5px; }
+.calendar-range-entry .calendar-page-open { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; min-width: 0; overflow: hidden; }
+.calendar-page-open > span { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calendar-range-entry .calendar-page-metadata { grid-column: 1 / -1; justify-self: start; padding: 1px 0; }
+.page-metadata .page-metadata-add { display: inline-flex; width: auto; flex: 0 0 auto; justify-self: start; align-items: center; gap: 4px; padding: 0 8px; }
+.metadata-dialog { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+
+/* Floating controls need an opaque surface so the document cannot show through. */
+.format-toolbar,
+.typora-app-shell .format-toolbar {
+  background: var(--theme-surface-solid, #fffdf7);
+  box-shadow: var(--overlay-shadow, 0 4px 16px #0002);
+  backdrop-filter: none;
+}
+.toolbar-font-size { background: var(--theme-surface-solid, #fffdf7); }
+
+/* Keep browser button padding from pushing icons outside compact controls. */
+.format-toolbar,
+.typora-app-shell .format-toolbar {
+  align-items: center;
+  gap: 4px;
+}
+.format-toolbar .tool-button,
+.typora-app-shell .format-toolbar .tool-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+}
+.format-toolbar .tool-button svg,
+.format-toolbar .toolbar-color > svg {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.format-toolbar .toolbar-color {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  margin: 0;
+  padding: 0 2px;
+  line-height: 1;
+}
+.format-toolbar .toolbar-font-size {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  height: 28px;
+  margin: 0;
+  padding: 0 4px;
+  align-self: center;
+}
+.format-toolbar .toolbar-divider { align-self: center; }

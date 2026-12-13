@@ -1,3 +1,12 @@
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+const require = createRequire(import.meta.url);
+const Module = require('node:module');
+const originalLoad = Module._load;
+Module._load = function (id, ...args) {
+  if (id === '../theme-demo.md?raw') return readFileSync(new URL('../theme-demo.md', import.meta.url), 'utf8');
+  return originalLoad.call(this, id, ...args);
+};
 globalThis.window = {
   localStorage: {
     getItem: () => null,

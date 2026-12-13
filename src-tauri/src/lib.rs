@@ -1,3 +1,4 @@
+mod terminal_clipboard;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -3741,11 +3742,15 @@ fn cleanup_orphan_attachments(
     cleanup_orphan_attachments_in_store(&connection, app_data_dir(&app)?, referenced_asset_ids)
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct TerminalClipboard { html: String, text: String }
 
 #[tauri::command]
-fn read_terminal_clipboard() -> Result<TerminalClipboard, String> {
+async fn read_terminal_clipboard() -> Result<TerminalClipboard, String> {
+    tauri::async_runtime::spawn_blocking(read_terminal_clipboard_sync).await.map_err(|e| e.to_string())?
+}
+
+fn read_terminal_clipboard_sync() -> Result<TerminalClipboard, String> {
     #[cfg(target_os = "macos")]
     {
         use objc2_app_kit::{NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeRTF, NSPasteboardTypeString};
@@ -3772,8 +3777,10 @@ fn read_terminal_clipboard() -> Result<TerminalClipboard, String> {
         }
         Ok(TerminalClipboard { html, text })
     }
-    #[cfg(not(target_os = "macos"))]
-    { Err("Original terminal paste is currently supported on macOS".into()) }
+    #[cfg(target_os = "windows")]
+    { terminal_clipboard::read() }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    { Err("Native terminal clipboard is unavailable on this platform".into()) }
 }
 
 #[tauri::command]

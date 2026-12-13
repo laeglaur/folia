@@ -44,11 +44,36 @@ try {
   }
   const card = await findWindow('card');
   await card.getByText('Portable window content',{exact:true}).first().waitFor();
+  const expandedHeight = await card.evaluate(() => window.innerHeight);
+  await card.getByLabel('Pinned card controls').dblclick({position:{x:180,y:12}});
+  await card.waitForFunction(height => window.innerHeight < height && document.querySelector('.card-window-page.is-collapsed'), expandedHeight);
+  assert.ok(await card.evaluate(() => Math.abs(window.innerHeight - document.querySelector('.card-window-page').getBoundingClientRect().height) < 3), 'Collapsed native window must fit the card');
+  await card.getByLabel('Pinned card controls').dblclick({position:{x:180,y:12}});
+  await card.waitForFunction(height => Math.abs(window.innerHeight - height) < 3, expandedHeight);
   await page.locator('.page-node-content').filter({hasText:'Windows window test'}).first().click({button:'right'});
   await page.getByRole('menuitem',{name:'Open in Window',exact:true}).click();
   const single = await findWindow('page');
   await single.getByLabel('Page title',{exact:true}).waitFor();
   assert.equal(await single.getByLabel('Page title',{exact:true}).inputValue(),'Windows window test');
   await single.getByText('Portable window content',{exact:true}).first().waitFor();
-  console.log('Windows pinned and page windows render saved content: PASS');
+  await page.bringToFront();
+  await composer.click();
+  const codeText = 'const value = 42;\n  console.log(value);';
+  await page.evaluate(text => {
+    const editor = window.__notebookActiveMathEditor;
+    editor.commands.setContent({ type: 'doc', content: [{ type: 'codeBlock', content: [{type:'text',text}] }] });
+    editor.commands.setTextSelection({from:1,to:editor.state.doc.firstChild.nodeSize-1});
+    editor.commands.focus();
+  }, codeText);
+  await page.keyboard.press('Control+c');
+  await page.waitForFunction(async text => await navigator.clipboard.readText() === text, codeText);
+  await page.evaluate(() => {
+    const editor = window.__notebookActiveMathEditor;
+    editor.commands.setContent('<pre><code></code></pre>');
+    editor.commands.setTextSelection(1);
+    editor.commands.focus();
+  });
+  await page.keyboard.press('Control+v');
+  await page.waitForFunction(text => window.__notebookActiveMathEditor.state.doc.textContent === text, codeText);
+  console.log('Windows pinned collapse/expand, page windows, and native code clipboard: PASS');
 } finally {await browser.close();}

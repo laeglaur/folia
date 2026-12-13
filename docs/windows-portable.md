@@ -8,4 +8,4 @@
 
 新建工作区默认使用 Tilted Paper；外观列表依次为 Tilted Paper、Paper Collage、Native Garden、Typora Base、Garden Typora。升级会保留已有主题选择。点击笔记本名称或增加页面时，该笔记本会自动展开。
 
-Ctrl 对应 macOS 的 Cmd，Alt 对应 Option。HTML 富文本可使用 Ctrl+Alt+V 原样粘贴；仅 RTF 的转换暂限 macOS。便携包不注册文件关联，不修改系统默认打开方式。未购买代码签名证书，Windows 可能显示未知发布者提示。
+Ctrl 对应 macOS 的 Cmd，Alt 对应 Option。终端输出可使用 Ctrl+Alt+V 原样粘贴，支持 HTML／RTF 颜色及可编辑的终端片段；纯文本也能粘贴。便携包不注册文件关联，不修改系统默认打开方式。未购买代码签名证书，Windows 可能显示未知发布者提示。

@@ -37,7 +37,7 @@ import {
   persistEntityRename,
   persistNotebookCreate,
   persistPageCreate,
-  persistPageDocument,
+  persistPageDocument as writePageDocument,
   persistPageMetadata,
   persistNotebookMetadata,
   persistPageTreeDelete,
@@ -653,7 +653,13 @@ const mapWithConcurrency = async <Item, Result>(
 
 export function App() {
   const [state, setState] = useState<AppState>(() => (cardModeBlockId && isTauri() ? createInitialState() : loadState()));
-  const [draftsByPageId, setDraftsByPageId] = useState<Record<string, string>>({});
+  const [draftsByPageId, setDraftsByPageId] = useState<Record<string, string>>(() => {
+    try {
+      return Object.fromEntries(Object.keys(localStorage)
+        .filter(key => key.startsWith('folia.draft.'))
+        .map(key => [key.slice('folia.draft.'.length), localStorage.getItem(key) ?? '']));
+    } catch { return {}; }
+  });
   const [query, setQuery] = useState('');
   const [pageFindOpen, setPageFindOpen] = useState(false);
   const [pageFindQuery, setPageFindQuery] = useState('');
@@ -718,9 +724,9 @@ export function App() {
     catch { /* Keep the current session usable when storage is unavailable. */ }
   }, [outlineShowLists]);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('write');
+  const [metadataRequest, setMetadataRequest] = useState<{ pageId: string; key: string; type: MetadataFieldType; error: string } | null>(null);
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [importNotice, setImportNotice] = useState<ImportNotice>({ kind: 'idle', message: '' });
-  const [metadataFieldDialog, setMetadataFieldDialog] = useState<{ key: string; type: MetadataFieldType } | null>(null);
   const [useIdeographicSpace, setUseIdeographicSpace] = useState(false);
   const composerEditorRef = useRef<Editor | null>(null);
   const blockEditorRefs = useRef<Record<string, Editor | null>>({});
@@ -741,6 +747,34 @@ export function App() {
   const cardDocumentRequestRef = useRef(0);
   const pendingCardEditRef = useRef<{ blockId: string; html: string; plainText: string; updatedAt: string } | null>(null);
   const pageDocumentSaveTimersRef = useRef<Record<string, number>>({});
+  const pendingPageSavesRef = useRef(new Map<string, Parameters<typeof writePageDocument>[0]>());
+  const pageWritesRef = useRef(new Set<ReturnType<typeof writePageDocument>>());
+  const persistPageDocument = (request: Parameters<typeof writePageDocument>[0]) => {
+    const write = writePageDocument(request);
+    pageWritesRef.current.add(write);
+    void write.then(() => pageWritesRef.current.delete(write), () => pageWritesRef.current.delete(write));
+    return write;
+  };
+  const closeSaveRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    if (!isTauri()) return;
+    let closing = false;
+    const currentWindow = getCurrentWindow();
+    const listener = currentWindow.onCloseRequested(async event => {
+      event.preventDefault();
+      if (closing) return;
+      closing = true;
+      try {
+        await closeSaveRef.current();
+        await currentWindow.destroy();
+      } catch (error) {
+        closing = false;
+        window.alert(`保存失败，窗口保持打开：${String(error)}`);
+      }
+    });
+    return () => { void listener.then(unlisten => unlisten()); };
+  }, []);
+
   const workspacePreferencesSaveTimerRef = useRef<number | null>(null);
   const widgetIndexSaveTimerRef = useRef<number | null>(null);
   const lastSavedWorkspacePreferencesRef = useRef('');
@@ -903,7 +937,9 @@ export function App() {
     const pageSnapshot = { ...page };
     const blockSnapshot = blocksForPage(pageSnapshot, blocks);
 
+    pendingPageSavesRef.current.set(page.id, { page: pageSnapshot, blocks: blockSnapshot, operation });
     pageDocumentSaveTimersRef.current[page.id] = window.setTimeout(() => {
+      pendingPageSavesRef.current.delete(page.id);
       delete pageDocumentSaveTimersRef.current[page.id];
       void persistPageDocument({ page: pageSnapshot, blocks: blockSnapshot, operation }).catch((error) => {
         console.warn('Could not persist page document.', error);
@@ -914,6 +950,7 @@ export function App() {
   const persistPageDocumentSnapshot = (page: Page, blocks: Block[], operation: OperationLogEntry | null) => {
     if (!isTauri() || !persistenceReadyRef.current) return;
     if (temporaryMarkdownPagesRef.current.some((item) => item.id === page.id)) return;
+    pendingPageSavesRef.current.delete(page.id);
     const existingTimer = pageDocumentSaveTimersRef.current[page.id];
     if (existingTimer) {
       window.clearTimeout(existingTimer);
@@ -927,6 +964,7 @@ export function App() {
   const flushPageDocumentSave = async (page: Page, blocks: Block[]) => {
     if (!isTauri() || !persistenceReadyRef.current) return;
     if (temporaryMarkdownPagesRef.current.some((item) => item.id === page.id)) return;
+    pendingPageSavesRef.current.delete(page.id);
     const existingTimer = pageDocumentSaveTimersRef.current[page.id];
     if (existingTimer) {
       window.clearTimeout(existingTimer);
@@ -960,6 +998,7 @@ export function App() {
 
   const cancelPageDocumentSaves = (pageIds: Iterable<string>) => {
     Array.from(pageIds).forEach((pageId) => {
+      pendingPageSavesRef.current.delete(pageId);
       const existingTimer = pageDocumentSaveTimersRef.current[pageId];
       if (!existingTimer) return;
       window.clearTimeout(existingTimer);
@@ -968,6 +1007,10 @@ export function App() {
   };
 
   const setComposerDraftForPage = (pageId: string, html: string, plainText = '') => {
+    try {
+      if (isEditorContentEmpty(html, plainText)) localStorage.removeItem(`folia.draft.${pageId}`);
+      else localStorage.setItem(`folia.draft.${pageId}`, html);
+    } catch (error) { console.warn('Could not save composer draft.', error); }
     setDraftsByPageId((current) => {
       const next = { ...current };
       if (isEditorContentEmpty(html, plainText)) {
@@ -2050,24 +2093,26 @@ export function App() {
   };
 
   const addActivePageMetadataField = () => {
-    setMetadataFieldDialog({ key: '', type: 'text' });
+    setMetadataRequest({ pageId: activePage.id, key: '', type: 'text', error: '' });
   };
 
-  const confirmMetadataField = () => {
-    if (!metadataFieldDialog) return;
-    const fieldKey = metadataFieldDialog.key.trim();
-    if (!fieldKey || metadataFields.some((field) => field.key.toLowerCase() === fieldKey.toLowerCase())) return;
-    const type = metadataFieldDialog.type;
-    const initialValue = type === 'multiSelect' ? [] : '';
-    setNotebookMetadataFieldType(activeNotebook.id, fieldKey, type);
-    updatePageMetadata(activePage.id, (metadata) => ({
-      ...metadata,
-      frontmatter: {
-        ...metadata.frontmatter,
-        [fieldKey]: initialValue
-      }
-    }));
-    setMetadataFieldDialog(null);
+  const submitMetadataField = () => {
+    if (!metadataRequest) return;
+    const page = stateRef.current.pages.find(page => page.id === metadataRequest.pageId);
+    if (!page) { setMetadataRequest(null); return; }
+    const key = metadataRequest.key.trim();
+    const existing = ['date', 'status', 'tags', 'aliases', 'alias', 'title', ...Object.keys(page.metadata.frontmatter ?? {})];
+    if (!key || shouldHideMetadataField(key) || existing.some(name => name.toLowerCase() === key.toLowerCase())) {
+      setMetadataRequest({ ...metadataRequest, error: 'Choose a new, non-reserved field name.' });
+      return;
+    }
+    setNotebookMetadataFieldType(page.notebookId, key, metadataRequest.type);
+    updatePageMetadata(page.id, metadata => ({ ...metadata, frontmatter: {
+      ...metadata.frontmatter, [key]: metadataRequest.type === 'multiSelect' ? [] : ''
+    } }));
+    setState(current => ({ ...current, showPageMetadata: true }));
+    selectPage(page.id);
+    setMetadataRequest(null);
   };
 
   const setNotebookEmoji = (notebookId: string, emoji: string | null) => {
@@ -2237,6 +2282,7 @@ export function App() {
     if (!editor) return;
     syncDomSelectionToEditor(editor);
     const chain = editor.chain().focus();
+    if (command === 'paragraph') chain.clearNodes().setParagraph().unsetAllMarks().run();
     if (command === 'bold') chain.toggleBold().run();
     if (command === 'italic') chain.toggleItalic().run();
     if (command === 'underline') chain.toggleUnderline().run();
@@ -2692,6 +2738,7 @@ export function App() {
     const operation = createOperation({ entity: 'block', entityId: block.id, kind: 'block.create', payload: block });
     applyPageDocumentToView(nextPage, nextBlocks, operation);
     persistPageDocumentSnapshot(nextPage, nextBlocks, operation);
+    localStorage.removeItem(`folia.draft.${currentPage.id}`);
     setDraftsByPageId((current) => {
       const next = { ...current };
       delete next[currentPage.id];
@@ -4078,6 +4125,7 @@ export function App() {
     const cardWindow = new WebviewWindow(label, {
       url: `index.html?${cardParams.toString()}`,
       dataDirectory: portableWebviewDirectory(),
+      dragDropEnabled: false,
       title: 'Notebook card',
       width: 340,
       height: 220,
@@ -4125,6 +4173,7 @@ export function App() {
     const pageWindow = new WebviewWindow(label, {
       url: `index.html?${params.toString()}`,
       dataDirectory: portableWebviewDirectory(),
+      dragDropEnabled: false,
       title: targetPage.title || 'Folia page',
       width: 980,
       height: 760,
@@ -4178,6 +4227,7 @@ export function App() {
               if (existingTimer) {
                 window.clearTimeout(existingTimer);
                 delete pageDocumentSaveTimersRef.current[nextPage.id];
+                pendingPageSavesRef.current.delete(nextPage.id);
               }
               void persistPageDocument({ page: nextPage, blocks: nextBlocks, operation: null }).catch((error) => {
                 console.warn('Could not persist synced external card document.', error);
@@ -4603,6 +4653,7 @@ export function App() {
         onMoveMonth: moveCalendarMonth,
         onJumpToBlock: jumpToBlock,
         onOpenPage: selectPage,
+        onAddPageMetadata: (pageId: string) => setMetadataRequest({ pageId, key: '', type: 'text', error: '' }),
         onCreatePageForDate: addCalendarPage,
         onPageDateSourcesChange: setPageCalendarDateSources,
         onPageVisibleFieldsChange: setPageCalendarVisibleFields,
@@ -4634,6 +4685,7 @@ export function App() {
   };
 
   const notebookActions = {
+    movePageToNotebook: (pageId: string, notebookId: string) => movePageToPath(pageId, notebookId, null),
     addNotebook,
     addPage: (notebookId: string) => addPage(null, {}, notebookId),
     selectNotebook,
@@ -4641,6 +4693,46 @@ export function App() {
     duplicateNotebook,
     deleteNotebook,
     openNotebookEmojiMenu: (notebookId: string, x: number, y: number) => openEmojiContextMenu({ kind: 'notebook', notebookId }, x, y)
+  };
+
+  closeSaveRef.current = async () => {
+    if (!persistenceReadyRef.current) return;
+    Object.values(pageDocumentSaveTimersRef.current).forEach(timer => window.clearTimeout(timer));
+    pageDocumentSaveTimersRef.current = {};
+    if (workspacePreferencesSaveTimerRef.current) window.clearTimeout(workspacePreferencesSaveTimerRef.current);
+    await Promise.all([...pageWritesRef.current]);
+    for (const request of pendingPageSavesRef.current.values()) await persistPageDocument(request);
+    pendingPageSavesRef.current.clear();
+    if (cardModeBlockId) {
+      const editor = blockEditorRefs.current[cardModeBlockId];
+      const pageId = cardModeBlock?.pageId;
+      const document = pageId ? await loadPageDocument(pageId) : null;
+      if (editor && document) {
+        const blocks = document.content.blocks.map(block => block.id === cardModeBlockId
+          ? { ...block, content: { html: editor.getHTML(), plainText: editor.getText() }, updatedAt: new Date().toISOString() }
+          : block);
+        await persistPageDocument({ page: document.page, blocks, operation: null });
+      }
+    } else {
+      const editor = composerEditorRef.current;
+      if (editor) {
+        const key = `folia.draft.${state.activePageId}`;
+        if (isEditorContentEmpty(editor.getHTML(), editor.getText())) localStorage.removeItem(key);
+        else localStorage.setItem(key, editor.getHTML());
+      }
+      const blocks = activePageBlocksRef.current.map(block => {
+        const editor = blockEditorRefs.current[block.id];
+        return editor ? { ...block, content: { html: editor.getHTML(), plainText: editor.getText() } } : block;
+      });
+      const hasUnsavedEditorChanges = blocks.some((block, index) => {
+        const previous = activePageBlocksRef.current[index];
+        return block.content.html !== previous?.content.html || block.content.plainText !== previous?.content.plainText;
+      });
+      if (hasUnsavedEditorChanges && blocks.length === activePage.blockIds.length) {
+        await flushPageDocumentSave(activePage, blocks);
+      }
+      await saveWorkspacePreferences(workspacePreferences);
+    }
   };
 
   if (cardModeBlock) {
@@ -4827,7 +4919,6 @@ export function App() {
   return (
     <>
       {isTyporaShell ? <TyporaShell {...sharedShellProps} /> : <NativeShell {...sharedShellProps} />}
-      {metadataFieldDialog ? <div className="metadata-field-dialog-backdrop" onPointerDown={() => setMetadataFieldDialog(null)}><div className="metadata-field-dialog" role="dialog" aria-modal="true" onPointerDown={(event) => event.stopPropagation()}><h3>Add metadata field</h3><label>Key<input autoFocus value={metadataFieldDialog.key} onChange={event => setMetadataFieldDialog(current => current ? { ...current, key: event.target.value } : current)} /></label><label>Type<select value={metadataFieldDialog.type} onChange={event => setMetadataFieldDialog(current => current ? { ...current, type: event.target.value as MetadataFieldType } : current)}><option value="text">Text</option><option value="longText">Long text</option><option value="date">Date</option><option value="dateRange">Date range</option><option value="select">Select</option><option value="multiSelect">Multi-select</option></select></label><div><button type="button" onClick={() => setMetadataFieldDialog(null)}>Cancel</button><button type="button" disabled={!metadataFieldDialog.key.trim()} onClick={confirmMetadataField}>Add</button></div></div></div> : null}
       {pageFindOpen ? (
         <div ref={pageFindPopoverRef} className="page-find-popover" role="search" aria-label="Search current page">
           <input
@@ -5159,6 +5250,28 @@ export function App() {
           </div>
         );
       })() : null}
+      {metadataRequest ? (
+        <div className="metadata-dialog-backdrop" onClick={() => setMetadataRequest(null)}>
+          <form className="metadata-dialog" role="dialog" aria-modal="true" aria-label="Add metadata field"
+            onClick={event => event.stopPropagation()} onKeyDown={event => {
+              if (event.key === 'Escape') { event.stopPropagation(); setMetadataRequest(null); }
+              if (event.key === 'Tab') {
+                const fields = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, select, button'));
+                const index = fields.indexOf(document.activeElement as HTMLElement);
+                if (event.shiftKey && index === 0) { event.preventDefault(); fields[fields.length - 1]?.focus(); }
+                if (!event.shiftKey && index === fields.length - 1) { event.preventDefault(); fields[0]?.focus(); }
+              }
+            }} onSubmit={event => { event.preventDefault(); submitMetadataField(); }}>
+            <header className="metadata-dialog-head"><h3>Add metadata field</h3><p>Choose a name and type for this page’s property.</p></header>
+            <label>Field name<input autoFocus value={metadataRequest.key} onChange={event => setMetadataRequest({ ...metadataRequest, key: event.target.value, error: '' })} /></label>
+            <label>Field type<select aria-label="Field type" value={metadataRequest.type} onChange={event => setMetadataRequest({ ...metadataRequest, type: event.target.value as MetadataFieldType })}>
+              <option value="text">Text</option><option value="longText">Long text</option><option value="date">Date</option><option value="dateRange">Date range</option><option value="select">Select</option><option value="multiSelect">Multi-select</option>
+            </select></label>
+            {metadataRequest.error ? <p role="alert">{metadataRequest.error}</p> : null}
+            <footer className="metadata-dialog-foot"><button className="secondary-button" type="button" onClick={() => setMetadataRequest(null)}>Cancel</button><button className="primary-button" type="submit">Add field</button></footer>
+          </form>
+        </div>
+      ) : null}
       <ImageAnnotationEditor request={imageAnnotationRequest} onSave={saveImageAnnotations} onClose={() => setImageAnnotationRequest(null)} />
       <EmojiPicker
         request={emojiPickerRequest}

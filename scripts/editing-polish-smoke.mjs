@@ -1,0 +1,47 @@
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+try {
+ await page.goto(process.env.APP_URL ?? 'http://127.0.0.1:5173');
+ const title = page.getByLabel('Page title',{exact:true});
+ await title.fill('');
+ await title.pressSequentially('A page with spaces 中文', {delay:15});
+ assert.equal(await title.inputValue(),'A page with spaces 中文');
+ await title.press('Enter');
+ await page.reload();
+ assert.equal(await title.inputValue(),'A page with spaces 中文');
+ await page.locator('label.view-toggle', {hasText:'Toolbar'}).locator('input').evaluate(input => { if (!input.checked) input.click(); });
+ await page.locator('.composer').last().click();
+ const select = async html => page.evaluate(html => {
+  const e = window.__notebookActiveMathEditor;
+  if (html) e.commands.setContent(html);
+  e.chain().focus().setTextSelection({from:1,to:e.state.doc.content.size-1}).run();
+ }, html);
+ await select('<h2><strong><span style="color:red">Restore body</span></strong></h2>');
+ await page.locator('.composer').last().click({button:'right',position:{x:30,y:10}});
+ await select();
+ await page.getByTitle('正文 / Paragraph',{exact:true}).click();
+ assert.ok(await page.evaluate(() => { const e = window.__notebookActiveMathEditor; return e.state.doc.firstChild.type.name === 'paragraph' && e.state.doc.firstChild.textContent === 'Restore body' && e.state.doc.firstChild.firstChild.marks.length === 0; }));
+ await select();
+ await page.getByLabel('Font size',{exact:true}).selectOption('24px');
+ assert.match(await page.evaluate(() => window.__notebookActiveMathEditor.getHTML()), /font-size: 24px/);
+ await page.getByLabel('Text color',{exact:true}).fill('#b74040');
+ assert.match(await page.evaluate(() => window.__notebookActiveMathEditor.getHTML()), /183, 64, 64/);
+ await page.getByTitle('Reset text colors',{exact:true}).click();
+ let html = await page.evaluate(() => window.__notebookActiveMathEditor.getHTML());
+ assert.match(html, /font-size: 24px/);
+ assert.doesNotMatch(html, /color:/);
+ await page.getByTitle('Warm highlight',{exact:true}).click();
+ html = await page.evaluate(() => window.__notebookActiveMathEditor.getHTML());
+ assert.match(html, /background-color/);
+ await page.evaluate(html => window.__notebookActiveMathEditor.commands.setContent(html),html);
+ assert.match(await page.evaluate(() => window.__notebookActiveMathEditor.getHTML()), /font-size: 24px/);
+ await select();
+ await page.getByTitle('正文 / Paragraph',{exact:true}).click();
+ assert.ok(await page.evaluate(() => { const e = window.__notebookActiveMathEditor; return e.state.doc.firstChild.type.name === 'paragraph' && e.state.doc.firstChild.textContent === 'Restore body' && e.state.doc.firstChild.firstChild.marks.length === 0; }));
+ assert.deepEqual(errors,[]);
+ console.log('PASS title spaces/reload, paragraph reset including marks, font size roundtrip, custom colors and independent color reset');
+} finally { await browser.close(); }

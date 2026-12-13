@@ -1,7 +1,7 @@
 <!doctype html><html><meta charset="utf-8"><title>Terminal paste regression</title><body><pre id="results">Running</pre><div id="editor"></div><script type="module">
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { TerminalSnippet, cleanTerminalHtml } from '/src/terminal-paste.ts';
+import { TerminalSnippet, cleanTerminalHtml, pasteOriginalTerminal } from '/src/terminal-paste.ts';
 import { htmlToMarkdown } from '/src/state.ts';
 const results = [];
 const check = (name, condition) => { results.push(`${condition ? 'PASS' : 'FAIL'} ${name}`); if (!condition) throw new Error(name); };
@@ -13,6 +13,7 @@ try {
  check('keeps background', fragment.html.includes('rgb(16, 32, 48)'));
  check('removes active content and external resources', !/script|onclick|https:|<img|<style/.test(fragment.html));
  const editor = new Editor({element:document.querySelector('#editor'), extensions:[StarterKit, TerminalSnippet], content:'<p>before</p>'});
+ window.terminalTestEditor = editor; window.terminalTestPaste = pasteOriginalTerminal;
  editor.commands.insertContent({type:'terminalSnippet',attrs:{fragment}});
  check('plain text indexes terminal content', editor.getText().includes(text));
  const saved = editor.getHTML();
