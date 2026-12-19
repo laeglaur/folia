@@ -39,4 +39,9 @@ jobs:
           BUILD_COMMIT: ${{ inputs.commit }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          gh release create "$RELEASE_TAG" --target "$BUILD_COMMIT" --prerelease --title "folia Windows Portable $RELEASE_TAG" --notes-file docs/windows-preview-release.md package/folia-windows-x64-portable.zip package/folia-windows-x64-portable.zip.sha256
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')" = "$BUILD_COMMIT"
+            gh release upload "$RELEASE_TAG" package/folia-windows-x64-portable.zip package/folia-windows-x64-portable.zip.sha256
+          else
+            gh release create "$RELEASE_TAG" --target "$BUILD_COMMIT" --prerelease --title "folia Windows Portable $RELEASE_TAG" --notes-file docs/windows-preview-release.md package/folia-windows-x64-portable.zip package/folia-windows-x64-portable.zip.sha256
+          fi
