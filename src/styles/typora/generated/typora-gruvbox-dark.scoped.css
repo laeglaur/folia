@@ -230,8 +230,7 @@
 
 .typora-theme[data-content-theme="typora-gruvbox-dark"] .typora-write td,
 .typora-theme[data-content-theme="typora-gruvbox-dark"] .typora-write th {
-  border-left: 1px solid var(--bg3);
-  border-width: 0 0 0 1px;
+  border: 1px solid var(--bg3);
   margin: 0;
   overflow: visible;
   padding: .5em 1em;

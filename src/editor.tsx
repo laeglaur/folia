@@ -1342,8 +1342,11 @@ const mediaHtmlForUrl = (url: string, label = '') => {
   return `<iframe class="media-embed md-media" src="${embedUrl ?? src}" title="${title}" loading="lazy" allowfullscreen="true"></iframe>`;
 };
 
+const hasMarkdownTable = (value: string) =>
+  value.includes('|') && marked.lexer(value, { gfm: true }).some(token => token.type === 'table');
+
 const markdownishText = (value: string) =>
-  /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s+|\d+\.\s+|>\s|\[[ xX]\]\s|【】\s)|```|`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|==[^=]+==|\[[^\]]+\]\([^)]+\)/.test(value);
+  hasMarkdownTable(value) || /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s+|\d+\.\s+|>\s|\[[ xX]\]\s|【】\s)|```|`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|==[^=]+==|\[[^\]]+\]\([^)]+\)/.test(value);
 
 const normalizeEscapedNbsp = (value: string) =>
   value.replace(/&(?:amp;)?nbsp;?/gi, ' ').replace(/\u00a0/g, ' ');
@@ -2162,6 +2165,8 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
     if (!html) return true;
     const container = document.createElement('div');
     container.innerHTML = html;
+    // Copy buttons often wrap Markdown source in <pre>; parse valid tables in prose.
+    if (hasMarkdownTable(sourceText) && !container.querySelector('table')) return true;
     return !container.querySelector('ul, ol, li, table, pre, blockquote, h1, h2, h3, h4, h5, h6');
   };
 

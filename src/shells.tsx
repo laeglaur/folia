@@ -2,6 +2,8 @@ import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { DeskGuide } from './DeskGuide';
 import {
+  memo,
+  useMemo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -384,6 +386,12 @@ function FishDesk({ fishIconUrl, controls, appearance }: { fishIconUrl: string; 
   );
 }
 
+// Keep unchanged preview DOM intact when typing elsewhere rerenders the shell.
+const PinnedPreview = memo(function PinnedPreview({ html, className }: { html: string; className?: string }) {
+  const content = useMemo(() => ({ __html: renderAnnotatedImagesInHtml(html) }), [html]);
+  return <div className={className} dangerouslySetInnerHTML={content} />;
+});
+
 function PinnedCards({
   pinnedBlocks,
   onOpenPinnedWindow,
@@ -431,7 +439,7 @@ function PinnedCards({
             setMenu({ blockId: block.id, ...pinnedCardMenuPosition(event.clientY, container) });
           }}
         >
-          <div dangerouslySetInnerHTML={{ __html: renderAnnotatedImagesInHtml(block.content.html) }} />
+          <PinnedPreview html={block.content.html} />
         </button>
       )) : <p className="muted">Pin blocks to keep them close.</p>}
       {menu ? (
@@ -960,6 +968,8 @@ export function OutlineDrawer({
   heading = 'Contents',
   showClose = true,
   headerContent,
+  layout,
+  onLayoutChange,
   onClose
 }: {
   open: boolean;
@@ -969,20 +979,61 @@ export function OutlineDrawer({
   heading?: string;
   showClose?: boolean;
   headerContent?: ReactNode;
+  layout?: { offsetY: number; height: number };
+  onLayoutChange?: (layout: { offsetY: number; height: number }) => void;
   onClose: () => void;
 }) {
+  const panelRef = useRef<HTMLElement>(null);
+  const gesture = useRef<{ kind: 'move' | 'resize'; y: number; top: number; height: number; offsetY: number } | null>(null);
+  const [live, setLive] = useState<typeof layout>();
+  const latest = useRef<typeof layout>(undefined);
+  const effective = live ?? layout;
+  const start = (event: React.PointerEvent<HTMLElement>, kind: 'move' | 'resize') => {
+    if (!layout || !onLayoutChange || event.button !== 0) return;
+    if (kind === 'move' && (event.target as HTMLElement).closest('button')) return;
+    const rect = panelRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    event.preventDefault(); event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    gesture.current = { kind, y: event.clientY, top: rect.top, height: rect.height, offsetY: layout.offsetY };
+  };
+  const move = (event: React.PointerEvent<HTMLElement>) => {
+    const g = gesture.current;
+    if (!g) return;
+    const delta = event.clientY - g.y;
+    const height = g.kind === 'resize' ? Math.max(120, Math.min(window.innerHeight - g.top - 16, g.height + delta)) : g.height;
+    const offsetY = g.kind === 'move' ? g.offsetY + Math.max(16 - g.top, Math.min(window.innerHeight - g.top - height - 16, delta)) : g.offsetY;
+    latest.current = { offsetY, height };
+    setLive(latest.current);
+  };
+  const finish = (event: React.PointerEvent<HTMLElement>) => {
+    if (!gesture.current) return;
+    if (event.type !== 'pointercancel' && latest.current) onLayoutChange?.(latest.current);
+    gesture.current = null; latest.current = undefined; setLive(undefined);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const pointerHandlers = { onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish };
   return (
-    <aside className={`outline-drawer ${open ? 'is-open' : ''} ${headerContent ? 'has-header-note' : ''}`} aria-hidden={!open}>
+    <aside ref={panelRef} style={effective ? { marginTop: `calc(28vh + ${effective.offsetY}px)`, ...(effective.height > 0 ? { height: effective.height } : {}) } : undefined} className={`outline-drawer ${open ? 'is-open' : ''} ${headerContent ? 'has-header-note' : ''}`} aria-hidden={!open}>
       {decoration}
       {headerContent}
-      <header className="outline-drawer-head">
+      <header className={`outline-drawer-head ${layout ? 'is-adjustable' : ''}`} onPointerDown={event => start(event, 'move')} {...pointerHandlers} title={layout ? '拖动调整 Contents 上下位置' : undefined}>
         <div className="panel-title"><PanelRight size={16} /> {heading}</div>
+        {layout ? <button className="mini-button outline-layout-reset" type="button" onClick={() => onLayoutChange?.({ offsetY: 0, height: 0 })} aria-label="Reset contents layout" title="恢复 Contents 位置与高度">↺</button> : null}
         {showClose ? <button className="mini-button" type="button" onClick={onClose} aria-label="Close contents">×</button> : null}
       </header>
       <div className="outline-drawer-body">
         {extraContent}
         {content}
       </div>
+      {layout ? <div className="outline-height-handle" role="separator" aria-label="Resize contents height" aria-orientation="horizontal" tabIndex={0}
+        onPointerDown={event => start(event, 'resize')} {...pointerHandlers}
+        onKeyDown={event => {
+          if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          const rect = panelRef.current?.getBoundingClientRect();
+          if (rect) onLayoutChange?.({ offsetY: layout.offsetY, height: Math.max(120, Math.min(window.innerHeight - rect.top - 16, rect.height + (event.key === 'ArrowDown' ? 20 : -20))) });
+        }} title="拖动调整 Contents 高度" /> : null}
     </aside>
   );
 }
@@ -1025,7 +1076,7 @@ function FloatingCardWindow({
         {collapsed && previewLabel ? <span className="floating-card-preview">{previewLabel}</span> : null}
         <button type="button" onDoubleClick={(event) => event.stopPropagation()} onClick={onClose} aria-label="Close pinned card">×</button>
       </div>
-      {!collapsed ? <div className="floating-card-body" dangerouslySetInnerHTML={{ __html: renderAnnotatedImagesInHtml(block.content.html) }} /> : null}
+      {!collapsed ? <PinnedPreview className="floating-card-body" html={block.content.html} /> : null}
     </div>
   );
 }
@@ -1671,6 +1722,8 @@ export function TyporaShell({
       {shell === 'typora-collage' && outlineOpen ? <><PaperCard settings={paper.settings} onImageChange={() => paper.chooseImage('cardImage')} pinned /><p className="paper-collage-caption"><PaperEditableText layout={{ x: paper.settings.captionX, y: paper.settings.captionY, rotation: paper.settings.captionRotation, scale: paper.settings.captionScale }} onLayoutChange={layout => paper.update({ captionX: layout.x, captionY: layout.y, captionRotation: layout.rotation, captionScale: layout.scale ?? 1 })} value={paper.settings.cardText} onChange={cardText => paper.update({ cardText })} label="右栏下方题字" /></p></> : null}
       {shell === 'typora-collage' && paper.settings.leaves && outlineOpen ? <PaperLeaves /> : null}
       <OutlineDrawer
+        layout={shell === 'typora-tilted' ? { offsetY: paper.settings.outlineOffsetY, height: paper.settings.outlineHeight } : undefined}
+        onLayoutChange={layout => paper.update({ outlineOffsetY: layout.offsetY, outlineHeight: layout.height })}
         heading="Contents"
         showClose={false}
         decoration={shell === 'typora-collage' ? <><span className="paper-outline-scraps" aria-hidden="true"><i /><i /></span><img src="/app-assets/paper/thing1.png" className="paper-real-tape" alt="" aria-hidden="true" /></> : undefined}

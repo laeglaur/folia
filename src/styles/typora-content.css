@@ -818,3 +818,14 @@ body[data-content-theme="typora-everforest-dark"] {
   top: 0;
   z-index: 2;
 }
+
+/* Exported/pasted HTML can contain plain pre > code without md-fences.
+   Inline-code decoration belongs outside fenced blocks only. */
+.typora-theme[data-content-theme] .typora-block-doc pre code,
+.typora-theme[data-content-theme] .typora-block-doc pre code.hljs {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

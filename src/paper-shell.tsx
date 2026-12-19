@@ -4,6 +4,7 @@ import { isTauri } from '@tauri-apps/api/core';
 
 const decorationLayout = { leafX: -48, leafY: 93, leafSize: 50, leafRotation: -8, captionX: -35, captionY: 39, captionWidth: 48, captionSize: 13 };
 const defaults = {
+  outlineOffsetY: 0, outlineHeight: 0,
   footerScale: 1, captionScale: 1, captionIncludesSignature: false, footerX: 0, footerY: 0, footerRotation: 0, captionX: 0, captionY: 0, captionRotation: 0,
   brandText: 'folia', customDesk: false, background: '#e5e3da', image: '', opacity: 0.65, paper: '#faf7ef', autoPaper: true,
   footerImage: '', footerText: 'Little by little, a lot.', cardImage: '', cardText: '把想法，停在更安静的地方。',
@@ -107,7 +108,7 @@ export function PaperSettings({ shell, settings, update }: { shell: string; sett
       <label key={key}>{label} · {settings[key]}<input type="range" min={min} max={max} step={step} value={settings[key]} onChange={e => update({ [key]: Number(e.target.value) })} /></label>)}
     {collage && <label>树叶装饰<input type="checkbox" checked={settings.leaves} onChange={e => update({ leaves: e.target.checked })} /></label>}
     <p>{collage ? '双击文字可编辑；左下文字和右侧题字还可拖动、旋转，顶部品牌位置固定。' : '左栏顶部文字、左下文字和背景题字均可双击修改。'}</p>
-    <button type="button" onClick={() => update({ background: defaults.background, image: '', opacity: defaults.opacity, paper: defaults.paper, autoPaper: true, footerImage: '', leaves: true, shadow: defaults.shadow, ...(collage ? { cardImage: '', pageAngle: defaults.pageAngle } : { leftAngle: defaults.leftAngle, pageAngle: defaults.pageAngle, rightAngle: defaults.rightAngle }) })}>恢复默认外观</button>
+    <button type="button" onClick={() => update({ outlineOffsetY: 0, outlineHeight: 0, background: defaults.background, image: '', opacity: defaults.opacity, paper: defaults.paper, autoPaper: true, footerImage: '', leaves: true, shadow: defaults.shadow, ...(collage ? { cardImage: '', pageAngle: defaults.pageAngle } : { leftAngle: defaults.leftAngle, pageAngle: defaults.pageAngle, rightAngle: defaults.rightAngle }) })}>恢复默认外观</button>
   </div></details>;
 }
 export function GardenAppearance({ settings, update }: { settings: Settings; update: (patch: Partial<Settings>) => void }) {

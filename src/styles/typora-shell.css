@@ -1238,3 +1238,10 @@
 .appearance-image-field { display: grid; gap: 6px; }
 .appearance-image-actions { display: flex; gap: 6px; }
 .appearance-image-field input[hidden] { display: none; }
+
+.paper-shell[data-shell="typora-tilted"] .outline-drawer-head.is-adjustable { cursor: grab; touch-action: none; user-select: none; }
+.paper-shell[data-shell="typora-tilted"] .outline-drawer-head.is-adjustable:active { cursor: grabbing; }
+.paper-shell[data-shell="typora-tilted"] .outline-height-handle { position: absolute; left: 12px; right: 12px; bottom: -6px; height: 14px; cursor: ns-resize; touch-action: none; display: grid; place-items: center; }
+.paper-shell[data-shell="typora-tilted"] .outline-height-handle::after { content: ''; width: 32px; height: 3px; border-radius: 2px; background: var(--muted); opacity: .45; }
+.paper-shell[data-shell="typora-tilted"] .outline-height-handle:hover::after { opacity: 1; }
+.paper-shell[data-shell="typora-tilted"] .outline-layout-reset { margin-left: auto; }
