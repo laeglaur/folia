@@ -1245,3 +1245,6 @@
 .paper-shell[data-shell="typora-tilted"] .outline-height-handle::after { content: ''; width: 32px; height: 3px; border-radius: 2px; background: var(--muted); opacity: .45; }
 .paper-shell[data-shell="typora-tilted"] .outline-height-handle:hover::after { opacity: 1; }
 .paper-shell[data-shell="typora-tilted"] .outline-layout-reset { margin-left: auto; }
+
+.contents-layout-settings { min-width: 0; margin: 8px 0; padding: 10px; border: 1px solid var(--typora-shell-divider); border-radius: 8px; }
+.contents-layout-settings legend { font-size: 12px; padding: 0 4px; }

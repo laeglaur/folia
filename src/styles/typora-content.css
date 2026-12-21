@@ -829,3 +829,78 @@ body[data-content-theme="typora-everforest-dark"] {
   background: transparent;
   box-shadow: none;
 }
+
+/* Split long paths without inserting characters into the document. */
+.typora-theme .typora-block-doc .long-token { line-break: anywhere; }
+.typora-theme[data-content-theme] .typora-write .typora-block-doc {
+  p, li { overflow-wrap: anywhere; word-break: normal; }
+  p code, li code { overflow-wrap: anywhere; word-break: normal; white-space: break-spaces; }
+}
+
+@font-face {
+  font-family: "Salamander CJK";
+  src: local("PingFangSC-Medium"), local("Microsoft YaHei");
+  font-weight: 400;
+  unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+.typora-theme[data-content-theme="typora-proof"] .typora-write .typora-block-doc {
+  li > p {margin-block:6px;}
+}
+
+.typora-theme[data-content-theme="typora-konayuki"] .typora-write .typora-block-doc {
+  p {line-height:1.65;}
+  li {margin-block:4px;}
+  li > p {margin-block:0;line-height:1.6;}
+  li :is(ul,ol) {margin-block:4px;}
+}
+
+.typora-theme[data-content-theme="typora-folio"] .typora-write .typora-block-doc {
+  :is(p,li,td,th) {font-size:16.5px;}
+  li {margin-block:5px;}
+  li > p {margin-block:0;line-height:1.65;}
+  li :is(ul,ol) {margin-block:5px;}
+}
+
+.typora-theme[data-content-theme="typora-zeus"] .typora-write .typora-block-doc {
+  pre.md-fences.notebook-code-block {box-shadow:none;border:1px solid var(--table-border-color,#444);padding:30px 18px 16px !important;}
+  li {margin-block:4px;}
+  li > p {margin-block:0;line-height:1.6;}
+  li :is(ul,ol) {margin-block:4px;}
+}
+
+.typora-theme[data-content-theme="typora-flexoki-light"] .typora-write .typora-block-doc {
+  :is(p,li,td,th,blockquote) {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:normal;line-height:1.7;}
+  li > p {margin-block:3px;}
+}
+
+.typora-theme[data-content-theme="typora-gruvbox-dark"] .typora-write .typora-block-doc {
+  li > p {margin-block:4px;}
+}
+
+.typora-theme[data-content-theme="typora-bit-clean-light"] .typora-write .typora-block-doc {
+  :is(p,li,td,th,blockquote) {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:normal;line-height:1.7;}
+  li > p {margin-block:3px;}
+}
+
+.typora-theme[data-content-theme="typora-ravel-light"] .typora-write .typora-block-doc {
+  li > p,li > p:not(:has(span)) {height:auto;min-height:0;transform:none;line-height:1.625;margin-block:6px;}
+  li {line-height:1.625;}
+}
+
+.typora-theme[data-content-theme="typora-law"] .typora-write .typora-block-doc {
+  :is(p,li) {line-height:1.7;letter-spacing:.015em;}
+  li > p {margin-block:4px;}
+}
+
+.typora-theme[data-content-theme="typora-salamander"] .typora-write .typora-block-doc {
+  :is(p,li,td,th,blockquote) {font-family:"Plus Jakarta Sans","Salamander CJK","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;line-height:1.75;}
+}
+
+.typora-theme[data-content-theme="typora-minimalism"] .typora-write .typora-block-doc {
+  li > p {margin-block:5px;}
+}
+
+.typora-theme[data-content-theme="typora-paperglow"] .typora-write .typora-block-doc {
+  li > p {margin-block:5px;}
+}

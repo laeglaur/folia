@@ -13,5 +13,13 @@ try {
  rect=await drawer.boundingBox();assert.ok(Math.abs(rect.height-initial.height-130)<2);
  await page.reload();const restored=await drawer.boundingBox();assert.ok(Math.abs(restored.y-rect.y)<2);assert.ok(Math.abs(restored.height-rect.height)<2);
  await page.getByRole('button',{name:'Reset contents layout'}).click();const reset=await drawer.boundingBox();assert.ok(Math.abs(reset.y-initial.y)<2);assert.ok(Math.abs(reset.height-initial.height)<2);
- console.log('PASS Contents drag, resize, persistence and reset');
+ await page.getByRole('button',{name:'Open Desk controls'}).hover();
+ await page.getByRole('button',{name:'外观调整',exact:true}).click();
+ await page.locator('.paper-settings summary').click();
+ await page.getByLabel('Contents 宽度',{exact:true}).fill('320');
+ await page.getByLabel('Contents 高度',{exact:true}).fill('400');
+ await page.waitForTimeout(350);
+ const configured=await drawer.boundingBox();console.log(configured);assert.ok(Math.abs(configured.width-320)<2);assert.ok(Math.abs(configured.height-400)<2);
+ await page.reload();const saved=await drawer.boundingBox();assert.ok(Math.abs(saved.width-320)<2);assert.ok(Math.abs(saved.height-400)<2);
+ console.log('PASS Contents drag, resize, settings width/height and persistence');
 }finally{await browser.close();}

@@ -2532,6 +2532,33 @@ const inlineMarkShortcutInputRule = ({
   }
 });
 
+const LongTokenWrapping = Extension.create({
+  name: 'longTokenWrapping',
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      state: {
+        init: (_, state) => longTokens(state.doc),
+        apply: (tr, previous) => tr.docChanged ? longTokens(tr.doc) : previous
+      },
+      props: { decorations(state) { return this.getState(state); } }
+    })];
+  }
+});
+
+function longTokens(doc: import('prosemirror-state').EditorState['doc']) {
+  const marks: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.spec.code) return false;
+    if (!node.text || node.text.length < 28) return;
+    for (const match of node.text.matchAll(/(?:[A-Za-z]:)?[\\/][^\s<>\u3000-\u9fff，。！？]+|[A-Za-z0-9_.:-]{32,}/g)) {
+      if (match[0].length < 28) continue;
+      const start = pos + match.index;
+      marks.push(Decoration.inline(start, start + match[0].length, { class: 'long-token' }));
+    }
+  });
+  return DecorationSet.create(doc, marks);
+}
+
 const LocalEmojiDecorations = Extension.create({
   name: 'localEmojiDecorations',
 
@@ -2912,6 +2939,7 @@ const createEditorExtensions = (
   }),
   BracketTodoInput,
   NotebookShortcuts.configure({ onShiftEnter, onMoveBlock, onDeleteBlock, shouldUseIdeographicSpace }),
+  LongTokenWrapping,
   LocalEmojiDecorations,
   Placeholder.configure({ placeholder: placeholder ?? '' })
 ];

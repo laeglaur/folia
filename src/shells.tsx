@@ -1,5 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
+import { getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
 import { DeskGuide } from './DeskGuide';
 import {
   memo,
@@ -1014,7 +1014,7 @@ export function OutlineDrawer({
   };
   const pointerHandlers = { onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish };
   return (
-    <aside ref={panelRef} style={effective ? { marginTop: `calc(28vh + ${effective.offsetY}px)`, ...(effective.height > 0 ? { height: effective.height } : {}) } : undefined} className={`outline-drawer ${open ? 'is-open' : ''} ${headerContent ? 'has-header-note' : ''}`} aria-hidden={!open}>
+    <aside ref={panelRef} style={effective ? { marginTop: `calc(28vh + ${effective.offsetY}px)`, ...(effective.height > 0 ? { height: `min(${effective.height}px, calc(72vh - ${effective.offsetY}px - 76px))` } : {}) } : undefined} className={`outline-drawer ${open ? 'is-open' : ''} ${headerContent ? 'has-header-note' : ''}`} aria-hidden={!open}>
       {decoration}
       {headerContent}
       <header className={`outline-drawer-head ${layout ? 'is-adjustable' : ''}`} onPointerDown={event => start(event, 'move')} {...pointerHandlers} title={layout ? '拖动调整 Contents 上下位置' : undefined}>
@@ -1739,6 +1739,55 @@ export function TyporaShell({
   );
 }
 
+const cardEdges = ['North', 'South', 'East', 'West', 'NorthEast', 'NorthWest', 'SouthEast', 'SouthWest'] as const;
+
+function CardResizeEdges() {
+  const start = (event: React.PointerEvent, edge: typeof cardEdges[number]) => {
+    if (event.button !== 0 || !isTauri()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const card = getCurrentWindow();
+    if (!/Mac/.test(navigator.platform)) {
+      void card.startResizeDragging(edge).catch(console.warn);
+      return;
+    }
+    // macOS Tao does not implement drag_resize_window. Anchor the opposite edge.
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    const x = event.screenX, y = event.screenY;
+    const width = window.innerWidth, height = window.innerHeight;
+    const west = edge.includes('West'), north = edge.includes('North');
+    const origin = Promise.all([card.outerPosition(), card.scaleFactor()])
+      .then(([position, scale]) => position.toLogical(scale));
+    let pending: PointerEvent | undefined;
+    let busy = false;
+    const move = async (pointer: PointerEvent) => {
+      pending = pointer;
+      if (busy) return;
+      busy = true;
+      try {
+        const base = await origin;
+        while (pending) {
+          const dx = pending.screenX - x, dy = pending.screenY - y;
+          pending = undefined;
+          const w = Math.max(240, width + (west ? -dx : edge.includes('East') ? dx : 0));
+          const h = Math.max(140, height + (north ? -dy : edge.includes('South') ? dy : 0));
+          await card.setSize(new LogicalSize(w, h));
+          if (west || north) await card.setPosition(new LogicalPosition(
+            base.x + (west ? width - w : 0), base.y + (north ? height - h : 0)
+          ));
+        }
+      } catch (error) { console.warn('Card resize failed', error); }
+      finally { busy = false; }
+    };
+    const element = handle as HTMLElement;
+    element.addEventListener('pointermove', move);
+    element.addEventListener('lostpointercapture', () => element.removeEventListener('pointermove', move), { once: true });
+  };
+  return <>{cardEdges.map(edge => <div key={edge} className="card-resize-edge" data-edge={edge}
+    aria-hidden="true" onPointerDown={event => start(event, edge)} />)}</>;
+}
+
 export function CardWindowPage({
   block,
   shell,
@@ -1833,6 +1882,7 @@ export function CardWindowPage({
 
   return (
     <main ref={cardElementRef} className={`card-window-page typora-theme ${roundPinnedCards ? 'is-rounded' : 'is-square'} ${glowPinnedCards ? 'has-glow' : ''} ${collapsed ? 'is-collapsed' : ''}`} data-content-theme={contentTheme} data-shell={shell}>
+      {!collapsed && <CardResizeEdges />}
       <header className="card-window-grip" aria-label="Pinned card controls" onDoubleClick={() => void toggleCollapsed()} onMouseDown={(event) => {
         const target = event.target as HTMLElement | null;
         if (event.detail >= 2) {
