@@ -297,10 +297,6 @@
 }
 
 .typora-app-shell .file-node-content.page-node-content {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.typora-app-shell .file-node-content.page-node-content.has-node-icon {
   grid-template-columns: 18px minmax(0, 1fr);
 }
 
@@ -936,7 +932,6 @@
   padding-top: 10px;
 }
 .typora-app-shell .pinned-sidebar-section .section-label { color: var(--typora-shell-ink); }
-.paper-shell[data-shell="typora-tilted"] .notebook-node[data-generic-name="true"] .notebook-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .paper-sidebar-footer { display: flex; min-height: 106px; flex-shrink: 0; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--paper-color) 88%, #8a8f76); color: var(--typora-shell-muted); }
 .paper-card-image { position: relative; overflow: hidden; flex: 0 0 45%; background-size: cover; background-position: center; }
 .paper-card-image > .paper-sprite { position: absolute; inset: 0; filter: saturate(.55) sepia(.14); }
@@ -1248,3 +1243,18 @@
 
 .contents-layout-settings { min-width: 0; margin: 8px 0; padding: 10px; border: 1px solid var(--typora-shell-divider); border-radius: 8px; }
 .contents-layout-settings legend { font-size: 12px; padding: 0 4px; }
+
+/* Keep disclosure triangles and text markers on the same axis in every row. */
+:is(.typora-app-shell .outline-item, .app-shell .outline-entry) .outline-expander {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.typora-app-shell .outline-content { grid-template-columns: minmax(0, 1fr); }
+.typora-app-shell .outline-item { min-width: 0; }
+.typora-app-shell .outline-item .outline-label { text-align: left; text-indent: 0; }

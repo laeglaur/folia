@@ -95,7 +95,6 @@ import {
 import {
   ancestorsOfPage,
   applyActiveNotebookToViewState,
-  applyActivePageToViewState,
   applyBlockDeleteToViewState,
   applyContentThemeToViewState,
   applyNotebookDeleteToViewState,
@@ -1139,7 +1138,6 @@ export function App() {
     if (event.shiftKey) {
       const anchorId = pageSelectionAnchorRef.current ?? selectedPageId ?? stateRef.current.activePageId;
       setPageSelection(siblingPageRange(anchorId, pageId), pageId, anchorId);
-      selectPage(pageId);
       return;
     }
     if (event.metaKey || event.ctrlKey) {
@@ -1152,10 +1150,8 @@ export function App() {
       }
       const nextSelection = alreadySelected ? currentSelection : [...currentSelection, pageId];
       setPageSelection(nextSelection.length ? nextSelection : [pageId], pageId);
-      selectPage(pageId);
       return;
     }
-    setPageSelection([pageId], pageId);
     selectPage(pageId);
   };
   const pageIdsForContextMenu = (pageId: string) => selectedPageIds.includes(pageId)
@@ -1327,10 +1323,10 @@ export function App() {
   useEffect(() => {
     if (!activePage?.id) return;
     if (selectedNotebookId) return;
-    if (selectedPageId !== activePage.id) setSelectedPageId(activePage.id);
+    setSelectedPageId(activePage.id);
     setSelectedPageIds((current) => current.includes(activePage.id) ? current : [activePage.id]);
     pageSelectionAnchorRef.current = activePage.id;
-  }, [activePage?.id, selectedNotebookId, selectedPageId]);
+  }, [activePage?.id]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -2210,9 +2206,7 @@ export function App() {
   };
 
   const jumpToBlock = (pageId: string, blockId: string) => {
-    saveCurrentComposerDraft();
-    setWorkspaceView('write');
-    setState((current) => applyActivePageToViewState(current, pageId));
+    selectPage(pageId);
     window.requestAnimationFrame(() => {
       const blockElement = document.getElementById(blockId);
       blockElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2712,6 +2706,8 @@ export function App() {
 
   const addNotebook = () => {
     saveCurrentComposerDraft();
+    setWorkspaceView('write');
+    setSelectedNotebookId(null);
     const notebook = createNotebook(`Notebook ${state.notebooks.length + 1}`);
     const page = createPage(notebook.id, 'Inbox');
     const notebookWithPage = { ...notebook, pageIds: [page.id] };
@@ -2775,6 +2771,8 @@ export function App() {
     notebookId = stateRef.current.activeNotebookId
   ) => {
     saveCurrentComposerDraft();
+    setWorkspaceView('write');
+    setSelectedNotebookId(null);
     const page = createPage(notebookId, parentId ? 'Nested page' : 'Untitled page', parentId);
     page.metadata = {
       ...page.metadata,
@@ -2931,8 +2929,7 @@ export function App() {
 
   const selectPage = (pageId: string) => {
     saveCurrentComposerDraft();
-    setSelectedNotebookId(null);
-    setSelectedPageId(pageId);
+    setPageSelection([pageId], pageId);
     setWorkspaceView('write');
     setState((current) => applyPageNavigationToViewState(current, pageId));
   };
@@ -3199,7 +3196,7 @@ export function App() {
     const key = event.key.toLowerCase();
     const commandKey = event.metaKey || event.ctrlKey;
     const pageId = page.id;
-    setSelectedNotebookId(null);
+    if (event.target !== event.currentTarget) return false;
     if (commandKey && key === 'c') {
       event.preventDefault();
       setSelectedPageId(pageId);
@@ -3285,12 +3282,7 @@ export function App() {
         deletePageTree(pageId);
         return;
       }
-      if (!commandKey && event.key === 'Tab') {
-        event.preventDefault();
-        event.stopPropagation();
-        selectPage(pageId);
-        movePageByKeyboard(pageId, event.shiftKey);
-      }
+
     };
 
     window.addEventListener('keydown', handleWindowKeyDown, true);
@@ -4088,9 +4080,11 @@ export function App() {
 
   const renderPageIconSlots = (page: Page, hasChildren: boolean, expanded: boolean) => {
     const pageEmoji = page.metadata.emoji;
-    if (!pageEmoji && !hasChildren) return null;
+    if (!pageEmoji && !hasChildren) return <span className="page-icon-slot" aria-hidden="true" />;
     const toggleProps = hasChildren ? {
       role: 'button' as const,
+      'aria-expanded': expanded,
+      'aria-label': expanded ? 'Collapse subpages' : 'Expand subpages',
       tabIndex: 0,
       onClick: (event: React.MouseEvent<HTMLElement>) => {
         event.stopPropagation();
@@ -4128,7 +4122,7 @@ export function App() {
       const hasChildren = Boolean(childPages?.get(page.id)?.length);
       const expanded = state.expandedPageIds.includes(page.id);
       const selected = !selectedNotebookId && selectedPageIds.includes(page.id);
-      const active = !selectedNotebookId && page.id === activePage.id;
+      const active = workspaceView === 'write' && page.notebookId === activeNotebook.id && page.id === activePage.id;
       const editing = editingPageId === page.id;
       const pageEmoji = page.metadata.emoji;
       return (
@@ -4165,16 +4159,13 @@ export function App() {
                 onKeyDown={(event) => {
                   if (handlePageKeyboard(event, page)) return;
                 }}
-                onFocus={() => {
-                  setSelectedNotebookId(null);
-                  setSelectedPageId(page.id);
-                }}
+                aria-label={page.title || 'Untitled page'}
+                aria-current={active ? 'page' : undefined}
                 onClick={(event) => handlePageTreeClick(page.id, event)}
                 onDoubleClick={() => beginPageRename(page)}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   const pageIds = pageIdsForContextMenu(page.id);
-                  selectPage(page.id);
                   setPageSelection(pageIds, page.id);
                   const row = event.currentTarget.closest<HTMLElement>('.page-row-shell[data-page-id]');
                   openPageContextMenu(page.id, pageIds, row ?? event.currentTarget);
@@ -4205,7 +4196,6 @@ export function App() {
                 onClick={(event) => {
                   event.stopPropagation();
                   const pageIds = pageIdsForContextMenu(page.id);
-                  selectPage(page.id);
                   setPageSelection(pageIds, page.id);
                   const row = event.currentTarget.closest<HTMLElement>('.page-row-shell[data-page-id]');
                   openPageContextMenu(page.id, pageIds, row ?? event.currentTarget);
@@ -4226,7 +4216,7 @@ export function App() {
       const hasChildren = Boolean(childPages?.get(page.id)?.length);
       const expanded = state.expandedPageIds.includes(page.id);
       const selected = !selectedNotebookId && selectedPageIds.includes(page.id);
-      const active = !selectedNotebookId && page.id === activePage.id;
+      const active = workspaceView === 'write' && page.notebookId === activeNotebook.id && page.id === activePage.id;
       const editing = editingPageId === page.id;
       const pageEmoji = page.metadata.emoji;
       return (
@@ -4269,16 +4259,13 @@ export function App() {
                 onKeyDown={(event) => {
                   if (handlePageKeyboard(event, page)) return;
                 }}
-                onFocus={() => {
-                  setSelectedNotebookId(null);
-                  setSelectedPageId(page.id);
-                }}
+                aria-label={page.title || 'Untitled page'}
+                aria-current={active ? 'page' : undefined}
                 onClick={(event) => handlePageTreeClick(page.id, event)}
                 onDoubleClick={() => beginPageRename(page)}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   const pageIds = pageIdsForContextMenu(page.id);
-                  selectPage(page.id);
                   setPageSelection(pageIds, page.id);
                   const row = event.currentTarget.closest<HTMLElement>('.file-node-row-shell[data-page-id]');
                   openPageContextMenu(page.id, pageIds, row ?? event.currentTarget);
@@ -4309,7 +4296,6 @@ export function App() {
                 onClick={(event) => {
                   event.stopPropagation();
                   const pageIds = pageIdsForContextMenu(page.id);
-                  selectPage(page.id);
                   setPageSelection(pageIds, page.id);
                   const row = event.currentTarget.closest<HTMLElement>('.file-node-row-shell[data-page-id]');
                   openPageContextMenu(page.id, pageIds, row ?? event.currentTarget);
@@ -4438,6 +4424,11 @@ export function App() {
     />
   );
 
+  const lastPageByNotebook = useRef(new Map<string, string>());
+  useEffect(() => {
+    lastPageByNotebook.current.set(activePage.notebookId, activePage.id);
+  }, [activePage.notebookId, activePage.id]);
+
   const selectNotebook = (notebook: Notebook) => {
     saveCurrentComposerDraft();
     setSelectedNotebookId(notebook.id);
@@ -4445,21 +4436,24 @@ export function App() {
     setSelectedPageIds([]);
     pageSelectionAnchorRef.current = null;
     setWorkspaceView(notebook.metadata.calendarView?.enabled ? 'calendar' : 'write');
-    setState((current) => applyActiveNotebookToViewState(current, notebook.id, null));
+    const remembered = lastPageByNotebook.current.get(notebook.id);
+    setState(current => {
+      const pages = current.pages.filter(page => page.notebookId === notebook.id);
+      const target = pages.find(page => page.id === remembered) ?? pages.find(page => !page.parentId) ?? pages[0];
+      return target ? applyPageNavigationToViewState(current, target.id)
+        : applyActiveNotebookToViewState(current, notebook.id, null);
+    });
   };
 
   const selectSearchResult = (pageId: string) => {
     const page = state.pages.find((candidate) => candidate.id === pageId);
     if (!page) return;
-    saveCurrentComposerDraft();
     setQuery('');
-    setSelectedNotebookId(null);
-    setSelectedPageId(pageId);
-    setWorkspaceView('write');
-    setState((current) => applyPageNavigationToViewState(current, pageId));
+    selectPage(pageId);
   };
 
   const notebookActions = {
+    activeNotebookId: activeNotebook.id,
     movePageToNotebook: (pageId: string, notebookId: string) => movePageToPath(pageId, notebookId, null),
     addNotebook,
     addPage: (notebookId: string) => addPage(null, {}, notebookId),
@@ -4616,7 +4610,14 @@ export function App() {
     notebook.id,
     isTyporaShell ? renderTyporaFileTree(notebook.id) : renderPageTree(notebook.id)
   ]));
-  const workspaceContent = renderWorkspaceContent();
+  const emptyNotebook = workspaceView === 'write' && !notebookPages.length;
+  const workspaceContent = emptyNotebook ? (
+    <section className="empty-notebook">
+      <h2>{activeNotebook.name}</h2>
+      <p>这个笔记本还没有页面。</p>
+      <button className="secondary-button" onClick={() => addPage(null, {}, activeNotebook.id)}>新建页面</button>
+    </section>
+  ) : renderWorkspaceContent();
 
   const sharedShellProps = {
     shell: state.shell,
@@ -4657,7 +4658,7 @@ export function App() {
       movePageUnder(pageId, null);
     },
     controls: shellControls,
-    outlineEntries,
+    outlineEntries: emptyNotebook ? [] : outlineEntries,
     onJumpToOutlineEntry: jumpToOutlineEntry,
     fishIconUrl
   };

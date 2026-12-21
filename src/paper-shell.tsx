@@ -99,6 +99,17 @@ function AppearanceImage({ label, value, onChange }: { label: string; value: str
 
 export function PaperSettings({ shell, settings, update }: { shell: string; settings: Settings; update: (patch: Partial<Settings>) => void }) {
   const collage = shell === 'typora-collage';
+  const [bounds, setBounds] = useState({width: 0, height: 0});
+  useLayoutEffect(() => {
+    const drawer = document.querySelector('.paper-shell .outline-drawer');
+    if (collage || !drawer) return;
+    const observer = new ResizeObserver(() => {
+      const {offsetWidth: width, offsetHeight: height} = drawer as HTMLElement;
+      if (width && height) setBounds({width, height});
+    });
+    observer.observe(drawer);
+    return () => observer.disconnect();
+  }, [collage]);
   return <details className="paper-settings"><summary>{collage ? '拼贴纸张与装饰' : '倾斜纸张与装饰'}</summary><div className="paper-settings-fields">
     <label>纸色跟随正文主题<input type="checkbox" checked={settings.autoPaper} onChange={e => update({ autoPaper: e.target.checked })} /></label>
     {([['background', '桌面颜色'], ['paper', '纸张颜色']] as const).map(([key, label]) =>
@@ -108,8 +119,8 @@ export function PaperSettings({ shell, settings, update }: { shell: string; sett
     {([['opacity', '背景透明度', 0, 1, 0.05], ['shadow', '阴影强度', 0, 0.4, 0.02], ['leftAngle', '左框上沿倾斜', -4, 4, 0.1], ['pageAngle', '正文外框角度', -3, 3, 0.1], ['rightAngle', '右框上沿倾斜', -5, 5, 0.1]] as const).filter(([key]) => !collage || (key !== 'leftAngle' && key !== 'rightAngle')).map(([key, label, min, max, step]) =>
       <label key={key}>{label} · {settings[key]}<input type="range" min={min} max={max} step={step} value={settings[key]} onChange={e => update({ [key]: Number(e.target.value) })} /></label>)}
     {!collage && <fieldset className="contents-layout-settings"><legend>Contents 位置与尺寸</legend>
-      <label>Contents 宽度 · {settings.outlineWidth || '自动'}<input aria-label="Contents 宽度" type="range" min="160" max="400" step="10" value={settings.outlineWidth || 240} onChange={e => update({ outlineWidth: Number(e.target.value) })} /></label>
-      <label>Contents 高度 · {settings.outlineHeight || '自动'}<input aria-label="Contents 高度" type="range" min="120" max="600" step="10" value={settings.outlineHeight || 300} onChange={e => update({ outlineHeight: Number(e.target.value) })} /></label>
+      <label>Contents 宽度 · {settings.outlineWidth || (bounds.width ? `自动 (${bounds.width}px)` : '自动')}<input aria-label="Contents 宽度" type="range" min="160" max="400" step="10" value={settings.outlineWidth || bounds.width || 240} onChange={e => update({ outlineWidth: Number(e.target.value) })} /></label>
+      <label>Contents 高度 · {settings.outlineHeight || (bounds.height ? `自动 (${bounds.height}px)` : '自动')}<input aria-label="Contents 高度" type="range" min="120" max="600" step="10" value={settings.outlineHeight || bounds.height || 300} onChange={e => update({ outlineHeight: Number(e.target.value) })} /></label>
       <label>Contents 上下位置 · {settings.outlineOffsetY}px<input aria-label="Contents 上下位置" type="range" min="-240" max="240" step="10" value={settings.outlineOffsetY} onChange={e => update({ outlineOffsetY: Number(e.target.value) })} /></label>
       <p>也可拖动 Contents 标题上下移动，拖动底边改变高度。窄窗口会自动限制面板尺寸。</p>
       <button type="button" onClick={() => update({ outlineOffsetY: 0, outlineHeight: 0, outlineWidth: 0 })}>恢复 Contents 默认布局</button>

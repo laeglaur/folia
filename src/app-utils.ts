@@ -92,31 +92,30 @@ export const extractOutlineEntries = (page: Page, blocks: Block[]): OutlineEntry
     }
 
     const doc = new DOMParser().parseFromString(block.content.html, 'text/html');
-    doc.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((heading, index) => {
-      const text = outlineText(heading.textContent ?? '');
+    // Preserve document order while keeping indices identical to the jump anchors.
+    let headingIndex = 0;
+    let listIndex = 0;
+    let headingLevel = 1;
+    doc.querySelectorAll('h1, h2, h3, h4, h5, h6, li').forEach(node => {
+      if (node.tagName !== 'LI') {
+        const index = headingIndex++;
+        const text = outlineText(node.textContent ?? '');
+        if (!text) return;
+        headingLevel = Number(node.tagName.slice(1)) + 1;
+        entries.push({ id: `${block.id}:heading:${index}`, kind: 'heading',
+          blockId: block.id, level: headingLevel, text, index });
+        return;
+      }
+      const index = listIndex++;
+      if (!node.querySelector(':scope > ul, :scope > ol, :scope > div > ul, :scope > div > ol')) return;
+      const text = listItemLabel(node);
       if (!text) return;
-      entries.push({
-        id: `${block.id}:heading:${index}`,
-        kind: 'heading',
-        blockId: block.id,
-        level: Number(heading.tagName.slice(1)) + 1,
-        text,
-        index
-      });
-    });
-
-    doc.querySelectorAll('li').forEach((listItem, index) => {
-      if (!listItem.querySelector(':scope > ul, :scope > ol, :scope > div > ul, :scope > div > ol')) return;
-      const text = listItemLabel(listItem);
-      if (!text) return;
-      entries.push({
-        id: `${block.id}:list:${index}`,
-        kind: 'list',
-        blockId: block.id,
-        level: 3,
-        text,
-        index
-      });
+      let level = headingLevel + 1;
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === 'LI') level++;
+      }
+      entries.push({ id: `${block.id}:list:${index}`, kind: 'list',
+        blockId: block.id, level, text, index });
     });
   });
 

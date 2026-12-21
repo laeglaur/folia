@@ -6,9 +6,14 @@ try {
  await page.goto(process.env.APP_URL ?? 'http://127.0.0.1:5173');
  const drawer=page.locator('.outline-drawer');
  const initial=await drawer.boundingBox();
+ assert.ok(Math.abs(initial.height-320)<1 && Math.abs(initial.width-244.8)<1);
  const drag=async (locator,dy)=>{const r=await locator.boundingBox();await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.mouse.move(r.x+r.width/2,r.y+r.height/2+dy,{steps:8});await page.mouse.up();};
  await drag(page.locator('.outline-drawer-head .panel-title'),-90);
  let rect=await drawer.boundingBox();assert.ok(Math.abs(rect.y-initial.y+90)<2);
+ await page.setViewportSize({width:1440,height:800});
+ await page.waitForFunction(()=> Math.abs(document.querySelector('.outline-drawer').getBoundingClientRect().height-256)<1);
+ await page.setViewportSize({width:1440,height:1000});
+ await page.waitForFunction(()=> Math.abs(document.querySelector('.outline-drawer').getBoundingClientRect().height-320)<1);
  await drag(page.getByRole('separator',{name:'Resize contents height'}),130);
  rect=await drawer.boundingBox();assert.ok(Math.abs(rect.height-initial.height-130)<2);
  await page.reload();const restored=await drawer.boundingBox();assert.ok(Math.abs(restored.y-rect.y)<2);assert.ok(Math.abs(restored.height-rect.height)<2);
@@ -21,5 +26,8 @@ try {
  await page.waitForTimeout(350);
  const configured=await drawer.boundingBox();console.log(configured);assert.ok(Math.abs(configured.width-320)<2);assert.ok(Math.abs(configured.height-400)<2);
  await page.reload();const saved=await drawer.boundingBox();assert.ok(Math.abs(saved.width-320)<2);assert.ok(Math.abs(saved.height-400)<2);
+ await page.getByRole('button',{name:'Reset contents layout'}).click();
+ await page.waitForFunction(()=> Math.abs(document.querySelector('.outline-drawer').getBoundingClientRect().width-244.8)<1);
+ assert.ok(Math.abs((await drawer.boundingBox()).height-initial.height)<1);
  console.log('PASS Contents drag, resize, settings width/height and persistence');
 }finally{await browser.close();}

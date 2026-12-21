@@ -1284,8 +1284,6 @@ body[data-shell^="typora-"] :is(.primary-button, .temporary-markdown-save) {
   mask: url('/app-assets/paper/right.png') center / 100% 100% no-repeat;
   filter: none;
 }
-.typora-app-shell.typora-theme[data-content-theme="typora-konayuki"] #typora-sidebar .file-node-content.page-node-content { grid-template-columns: minmax(0, 1fr); }
-.typora-app-shell.typora-theme[data-content-theme="typora-konayuki"] #typora-sidebar .file-node-content.page-node-content.has-node-icon { grid-template-columns: 18px minmax(0, 1fr); }
 .typora-app-shell.typora-theme[data-content-theme="typora-konayuki"] #typora-sidebar .file-node-content.notebook-node.has-node-icon { grid-template-columns: 18px minmax(0, 1fr); }
 
 /* Imported theme widget styles must not override the desk's dark palette. */

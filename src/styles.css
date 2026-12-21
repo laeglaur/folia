@@ -381,10 +381,6 @@ input, select { color: var(--ink); }
 }
 
 .page-button.page-node-content {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.page-button.page-node-content.has-node-icon {
   grid-template-columns: var(--nav-icon-column, 20px) minmax(0, 1fr);
 }
 
@@ -4101,3 +4097,6 @@ body.notebook-table-column-resizing * {
 .desk-guide-dialog.library-backup { width: min(510px, calc(100vw - 40px)); }
 .library-backup [role=status] { user-select: text; overflow-wrap: anywhere; }
 .library-backup select { padding: 6px; margin-right: 12px; color: inherit; background: var(--overlay-background); border: var(--overlay-border); border-radius: 6px; }
+
+.empty-notebook { display: grid; justify-items: center; align-content: center; min-height: 55vh; gap: 12px; }
+.empty-notebook :is(h2, p) { margin: 0; }

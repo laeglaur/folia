@@ -178,6 +178,7 @@ export type PageThumbnailItem = {
 };
 
 type NotebookActions = {
+  activeNotebookId: string;
   movePageToNotebook: (pageId: string, notebookId: string) => void;
   addNotebook: () => void;
   addPage: (notebookId: string) => void;
@@ -584,7 +585,10 @@ function NotebookList({
 }) {
   const [editingNotebookId, setEditingNotebookId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
-  const [expandedNotebookIds, setExpandedNotebookIds] = useState<Set<string>>(() => new Set());
+  const [expandedNotebookIds, setExpandedNotebookIds] = useState<Set<string>>(() => new Set([actions.activeNotebookId]));
+  useEffect(() => {
+    setExpandedNotebookIds(current => current.has(actions.activeNotebookId) ? current : new Set([...current, actions.activeNotebookId]));
+  }, [actions.activeNotebookId]);
   useEffect(() => {
     const expand = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
@@ -682,6 +686,7 @@ function NotebookList({
         {hasPages ? (
           <span
             className="notebook-disclosure"
+            aria-expanded={expanded}
             role="button"
             tabIndex={0}
             aria-label={`${expanded ? 'Collapse' : 'Expand'} notebook ${notebook.name}`}
@@ -713,7 +718,6 @@ function NotebookList({
         <button
           className={`file-node-content notebook-node ${emoji ? 'has-node-icon' : ''} ${isSelected ? 'is-selected' : ''}`}
           type="button"
-          data-generic-name={/^(notebooks?)$/i.test(notebook.name.trim()) || undefined}
           aria-label={notebook.name}
           title={notebook.name}
           data-notebook-id={notebook.id}
@@ -734,7 +738,6 @@ function NotebookList({
           onDoubleClick={() => beginRename(notebook)}
           onContextMenu={(event) => {
             event.preventDefault();
-            actions.selectNotebook(notebook);
             actions.openNotebookEmojiMenu(notebook.id, event.clientX, event.clientY);
           }}
         >
@@ -771,7 +774,6 @@ function NotebookList({
         onDoubleClick={() => beginRename(notebook)}
         onContextMenu={(event) => {
           event.preventDefault();
-          actions.selectNotebook(notebook);
           actions.openNotebookEmojiMenu(notebook.id, event.clientX, event.clientY);
         }}
       >
@@ -828,7 +830,30 @@ function NotebookList({
     }
   });
 
-  const rootDropProps = {
+  const rootTreeProps = {
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const selector = 'button[data-notebook-id], button.page-node-content';
+      const row = event.target;
+      if (!(row instanceof HTMLButtonElement) || !row.matches(selector)) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(selector));
+        rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const expand = event.key === 'ArrowRight';
+        const disclosure = row.querySelector<HTMLElement>('[aria-expanded]');
+        if (disclosure && disclosure.getAttribute('aria-expanded') !== String(expand)) {
+          disclosure.click();
+          return;
+        }
+        const itemSelector = '.file-library-node, .page-tree-row, .notebook-tree-node';
+        const item = row.closest(itemSelector);
+        const destination = expand ? item?.querySelector(itemSelector) : item?.parentElement?.closest(itemSelector);
+        destination?.querySelector<HTMLButtonElement>(selector)?.focus();
+      }
+    },
     onDragOver: (event: DragEvent<HTMLElement>) => event.preventDefault(),
     onDrop: (event: DragEvent<HTMLElement>) => {
       event.preventDefault();
@@ -841,7 +866,7 @@ function NotebookList({
 
   if (variant === 'typora') {
     return (
-      <div className="file-library" {...rootDropProps}>
+      <div className="file-library" {...rootTreeProps}>
         {notebooks.map((notebook) => (
           <div className="file-library-node" data-is-directory="true" key={notebook.id}>
             <span className="file-node-background" aria-hidden="true" />
@@ -857,7 +882,7 @@ function NotebookList({
   }
 
   return (
-    <div className="notebook-list" {...rootDropProps}>
+    <div className="notebook-list" {...rootTreeProps}>
       {notebooks.map((notebook) => (
         <div key={notebook.id} className="notebook-tree-node">
           <div className={`notebook-row-shell ${notebook.id === selectedNotebookId ? 'selected' : ''}`} data-notebook-id={notebook.id} {...notebookDropProps(notebook.id)}>
@@ -902,6 +927,8 @@ function CollapsibleOutline({
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
+  const [jumpedId, setJumpedId] = useState<string>();
+  const currentId = entries.some(entry => entry.id === jumpedId) ? jumpedId : entries[0]?.id;
   const toggleEntry = (entryId: string) => {
     setCollapsed((current) => {
       const next = new Set(current);
@@ -919,14 +946,16 @@ function CollapsibleOutline({
     const isCollapsed = hasChildren && collapsed.has(entry.id);
     if (isCollapsed) hiddenBelowLevel = entry.level;
     const className = variant === 'typora'
-      ? `outline-item md-toc-item outline-kind-${entry.kind} ${entry.blockId === null ? 'outline-item-active active' : ''} ${hasChildren ? 'is-collapsible' : ''} ${isCollapsed ? 'is-collapsed' : ''}`
+      ? `outline-item md-toc-item outline-kind-${entry.kind} ${entry.id === currentId ? 'outline-item-active active' : ''} ${hasChildren ? 'is-collapsible' : ''} ${isCollapsed ? 'is-collapsed' : ''}`
       : `outline-entry md-toc-item outline-kind-${entry.kind} ${hasChildren ? 'is-collapsible' : ''} ${isCollapsed ? 'is-collapsed' : ''}`;
     const marker = entry.kind === 'page' ? 'P' : entry.kind === 'block' ? 'B' : entry.kind === 'heading' ? `H${Math.max(1, entry.level - 1)}` : '•';
     return (
       <button
         className={className}
         key={entry.id}
-        onClick={() => onJump(entry)}
+        aria-current={entry.id === currentId ? 'location' : undefined}
+        title={entry.text}
+        onClick={() => { setJumpedId(entry.id); onJump(entry); }}
         style={{ '--level': entry.level } as CSSProperties}
         type="button"
       >
@@ -973,6 +1002,7 @@ export function OutlineDrawer({
   headerContent,
   layout,
   onLayoutChange,
+  onLayoutReset,
   onClose
 }: {
   open: boolean;
@@ -983,6 +1013,7 @@ export function OutlineDrawer({
   showClose?: boolean;
   headerContent?: ReactNode;
   layout?: { offsetY: number; height: number };
+  onLayoutReset?: () => void;
   onLayoutChange?: (layout: { offsetY: number; height: number }) => void;
   onClose: () => void;
 }) {
@@ -1006,7 +1037,8 @@ export function OutlineDrawer({
     const delta = event.clientY - g.y;
     const height = g.kind === 'resize' ? Math.max(120, Math.min(window.innerHeight - g.top - 16, g.height + delta)) : g.height;
     const offsetY = g.kind === 'move' ? g.offsetY + Math.max(16 - g.top, Math.min(window.innerHeight - g.top - height - 16, delta)) : g.offsetY;
-    latest.current = { offsetY, height };
+    // Moving the sheet must not turn the responsive default into a fixed height.
+    latest.current = { offsetY, height: g.kind === 'move' ? layout?.height ?? 0 : height };
     setLive(latest.current);
   };
   const finish = (event: React.PointerEvent<HTMLElement>) => {
@@ -1017,12 +1049,16 @@ export function OutlineDrawer({
   };
   const pointerHandlers = { onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish };
   return (
-    <aside ref={panelRef} style={effective ? { marginTop: `calc(28vh + ${effective.offsetY}px)`, ...(effective.height > 0 ? { height: `min(${effective.height}px, calc(72vh - ${effective.offsetY}px - 76px))` } : {}) } : undefined} className={`outline-drawer ${open ? 'is-open' : ''} ${headerContent ? 'has-header-note' : ''}`} aria-hidden={!open}>
+    <aside ref={panelRef} style={effective ? {
+      marginTop: `clamp(-32px, calc(28vh + ${effective.offsetY}px), calc(100dvh - 196px))`,
+      height: effective.height > 0 ? effective.height : undefined,
+      maxHeight: `max(120px, min(calc(100dvh - 44px), calc(72vh - ${effective.offsetY}px - 76px)))`
+    } : undefined} className={`outline-drawer ${open ? 'is-open' : ''} ${headerContent ? 'has-header-note' : ''}`} aria-hidden={!open}>
       {decoration}
       {headerContent}
       <header className={`outline-drawer-head ${layout ? 'is-adjustable' : ''}`} onPointerDown={event => start(event, 'move')} {...pointerHandlers} title={layout ? '拖动调整 Contents 上下位置' : undefined}>
         <div className="panel-title"><PanelRight size={16} /> {heading}</div>
-        {layout ? <button className="mini-button outline-layout-reset" type="button" onClick={() => onLayoutChange?.({ offsetY: 0, height: 0 })} aria-label="Reset contents layout" title="恢复 Contents 位置与高度">↺</button> : null}
+        {layout ? <button className="mini-button outline-layout-reset" type="button" onClick={onLayoutReset} aria-label="Reset contents layout" title="恢复 Contents 默认布局">↺</button> : null}
         {showClose ? <button className="mini-button" type="button" onClick={onClose} aria-label="Close contents">×</button> : null}
       </header>
       <div className="outline-drawer-body">
@@ -1726,6 +1762,7 @@ export function TyporaShell({
       {shell === 'typora-collage' && paper.settings.leaves && outlineOpen ? <PaperLeaves /> : null}
       <OutlineDrawer
         layout={shell === 'typora-tilted' ? { offsetY: paper.settings.outlineOffsetY, height: paper.settings.outlineHeight } : undefined}
+        onLayoutReset={() => paper.update({ outlineOffsetY: 0, outlineHeight: 0, outlineWidth: 0 })}
         onLayoutChange={layout => paper.update({ outlineOffsetY: layout.offsetY, outlineHeight: layout.height })}
         heading="Contents"
         showClose={false}

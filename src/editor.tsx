@@ -1,3 +1,4 @@
+import { closeHistory } from 'prosemirror-history';
 import { blockIndentNodeNames, blockIndentAttributes, runTextBlockIndentCommand } from './block-indent';
 import { MixedListInput, sinkAcrossListTypes, liftAcrossListTypes } from './mixed-lists';
 import { useEffect, useRef, useState } from 'react';
@@ -351,11 +352,22 @@ export const runListIndentCommand = (editor: Editor, direction: 'in' | 'out') =>
   syncDomSelectionToEditor(editor);
   if (runCodeBlockIndentCommand(editor, direction)) return true;
 
-  if (direction === 'out' && liftAcrossListTypes(editor)) return true;
-  const command = direction === 'in' ? 'sinkListItem' : 'liftListItem';
-  if (editor.commands[command]('taskItem') || editor.commands[command]('listItem')) return true;
-
-  if (direction === 'in' && sinkAcrossListTypes(editor)) return true;
+  // Only act on the innermost item. Trying taskItem first can move a parent
+  // task when the caret is actually in its nested bullet list.
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const item = $from.node(depth).type.name;
+    if (item !== 'listItem' && item !== 'taskItem') continue;
+    editor.view.dispatch(closeHistory(editor.state.tr));
+    if (direction === 'out') {
+      if (!liftAcrossListTypes(editor)) editor.commands.liftListItem(item);
+    } else if (!editor.commands.sinkListItem(item)) {
+      sinkAcrossListTypes(editor);
+    }
+    // The first item has no previous sibling. Keep focus here even on a no-op.
+    editor.view.dispatch(closeHistory(editor.state.tr));
+    return true;
+  }
   if (runTextBlockIndentCommand(editor, direction)) return true;
 
   return runMediaIndentCommand(editor, direction);
@@ -2793,6 +2805,7 @@ const createEditorExtensions = (
     heading: { levels: [1, 2, 3, 4, 5, 6] },
     codeBlock: false,
     listItem: false,
+    listKeymap: false,
     link: false,
     underline: false
   }),
@@ -2922,7 +2935,20 @@ function RichEditor({
       attributes: {
         class: `${className} tiptap-editor typora-block-doc`
       },
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
+        const editor = editorHolderRef.current;
+        if (editor && !view.composing && !event.isComposing && !event.altKey && isSelectionInsideListItem(editor)) {
+          if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+            // Isolate a split from typing on either side, even at high typing speed.
+            view.dispatch(closeHistory(view.state.tr));
+            queueMicrotask(() => {
+              if (!editor.isDestroyed) view.dispatch(closeHistory(view.state.tr));
+            });
+          }
+          if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'z') {
+            return event.shiftKey ? editor.commands.redo() : editor.commands.undo();
+          }
+        }
         if ((event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey && event.code === 'KeyV') {
           event.preventDefault();
           const active = editorHolderRef.current;
@@ -2994,7 +3020,7 @@ function RichEditor({
     if (!editor) return;
     const nextHtml = html ?? '';
     if (!editor.isFocused && nextHtml !== externalHtmlRef.current && nextHtml !== editor.getHTML()) {
-      editor.commands.setContent(nextHtml, { emitUpdate: false });
+      editor.chain().setMeta('addToHistory', false).setContent(nextHtml, { emitUpdate: false }).run();
     }
     externalHtmlRef.current = nextHtml;
   }, [editor, html]);
