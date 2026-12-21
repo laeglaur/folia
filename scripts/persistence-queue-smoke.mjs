@@ -82,3 +82,45 @@ console.log(JSON.stringify({ checks, events }, null, 2));
 if (Object.values(checks).some((value) => !value)) {
   process.exit(1);
 }
+
+const { PageWrites } = require('../dist-test/page-writes.js');
+const assert = require('node:assert/strict');
+const eventsByPage = [];
+let finish;
+const gate = new Promise(resolve => { finish = resolve; });
+const queue = new PageWrites(async (request, base) => {
+  eventsByPage.push([request.page.id, request.blocks[0].id, base[0]?.id]);
+  if (request.blocks[0].id === 'slow') await gate;
+  if (request.blocks[0].id === 'retry' && eventsByPage.length === 4) throw new Error('disk busy');
+  return {page: request.page, content: {blocks: request.blocks}};
+});
+const enqueue = (id, block) => queue.enqueue({page: {id}, blocks: [{id:block}]});
+const one = enqueue('A', 'slow');
+const two = enqueue('A', 'latest');
+await enqueue('B', 'other');
+assert.equal(eventsByPage.length, 2);
+finish();
+await Promise.all([one,two]);
+assert.deepEqual(eventsByPage[2], ['A','latest','slow']);
+await assert.rejects(enqueue('A', 'retry'), /disk busy/);
+await queue.drainAll();
+assert.deepEqual(eventsByPage[4], ['A','retry','latest']);
+console.log('PASS independent pages, serialized saves, failed write recovery');
+
+const { recoverDrafts } = require('../dist-test/page-writes.js');
+const storage = {
+  getItem(key) { return this[key] ?? null; },
+  setItem(key,value) { this[key] = value; },
+  removeItem(key) { delete this[key]; },
+  'folia.pending.unwritten': JSON.stringify({pageId:'A',html:'<p>Before crash</p>'}),
+  'folia.pending.saved': JSON.stringify({pageId:'A',html:'<p>Already saved</p>'}),
+  'folia.draft.A':'<p>Newer draft</p>'
+};
+const pages = [{id:'A',blockIds:['saved']}];
+assert.equal(recoverDrafts(storage,pages).A, '<p>Before crash</p><p>Newer draft</p>');
+assert.deepEqual(recoverDrafts(storage,pages), {});
+storage['folia.pending.again'] = JSON.stringify({pageId:'A',html:'<p>Retry</p>'});
+storage.setItem = () => {throw Error('full');};
+assert.throws(() => recoverDrafts(storage,pages), /full/);
+assert.ok(storage['folia.pending.again']);
+console.log('PASS draft recovery, deduplication and storage failure');

@@ -4097,3 +4097,7 @@ body.notebook-table-column-resizing * {
 }
 .card-resize-edge:is([data-edge="NorthEast"], [data-edge="SouthWest"]) { cursor: nesw-resize; }
 .card-resize-edge:is([data-edge="NorthWest"], [data-edge="SouthEast"]) { cursor: nwse-resize; }
+
+.desk-guide-dialog.library-backup { width: min(510px, calc(100vw - 40px)); }
+.library-backup [role=status] { user-select: text; overflow-wrap: anywhere; }
+.library-backup select { padding: 6px; margin-right: 12px; color: inherit; background: var(--overlay-background); border: var(--overlay-border); border-radius: 6px; }

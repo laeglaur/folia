@@ -82,21 +82,25 @@ await page.evaluate(() => localStorage.clear());
 await page.reload();
 
 await page.locator('input[type="file"]:not([webkitdirectory])').setInputFiles(markdownPath);
-await page.locator('.page-title').waitFor({ state: 'visible' });
+await page.locator('.import-notice.success').waitFor();
+for (const label of ['Metadata','Contents 显示列表项']) {
+  await page.locator('label.view-toggle',{hasText:label}).first().locator('input').evaluate(el=>{ if (!el.checked) el.click(); });
+}
 
 const pageTitle = await page.locator('.page-title').inputValue();
-const pageTreeText = await page.locator('.page-tree').innerText();
+await page.locator('.notebook-disclosure[aria-label^="Expand"]').evaluateAll(els=>els.forEach(el=>el.click()));
+const pageTreeText = (await page.locator('.page-row-shell, .file-node-row-shell').allTextContents()).join(' ');
 const pageText = await page.locator('.page-surface').innerText();
 const pageHtml = await page.locator('.page-surface').evaluate((node) => node.innerHTML);
-const outlineText = await page.locator('.outline-list').innerText();
-const outlineSnapshot = await page.locator('.outline-entry').evaluateAll((entries) => entries.map((entry) => ({
+const outlineText = await page.locator('.outline-drawer .md-toc-content').innerText();
+const outlineSnapshot = await page.locator('.outline-drawer .md-toc-item').evaluateAll((entries) => entries.map((entry) => ({
   className: entry.className,
   level: (entry instanceof HTMLElement ? entry.style.getPropertyValue('--level') : '').trim(),
   text: entry.textContent ?? ''
 })));
 const importNoticeText = await page.locator('.import-notice').innerText();
 const importNoticeClass = await page.locator('.import-notice').getAttribute('class');
-const metadataText = await page.locator('.page-metadata').innerText();
+const metadataText = await page.locator('.page-metadata').evaluate(el=>[el.innerText,...Array.from(el.querySelectorAll('input,textarea,select'),e=>e.value)].join(' '));
 const blockCount = await page.locator('.block').count();
 const storedState = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
 const storedPage = storedState.pages?.find((storedPage) => storedPage.id === storedState.activePageId);
@@ -118,13 +122,14 @@ const pageAndBlockArePeers = outlineSnapshot.some((entry) => entry.className.inc
   outlineSnapshot.some((entry) => entry.className.includes('outline-kind-block') && entry.level === '1');
 const headingsNestUnderBlocks = outlineSnapshot.some((entry) => entry.className.includes('outline-kind-heading') && entry.text.includes('Imported Smoke') && entry.level === '2');
 
+
 const checks = {
   title: pageTitle === expectedTitle,
   singleBlock: blockCount === 1,
   pageTree: pageTreeText.includes(expectedTitle),
   outline: outlineText.includes('Imported Smoke') && hasBlockOutlineEntry && hasHeadingOutlineEntry && pageAndBlockArePeers && headingsNestUnderBlocks && outlineText.includes('Detail Smoke') && outlineText.includes('first bullet'),
-  frontmatterVisibleInMetadata: metadataText.includes('title: Frontmatter Smoke') && metadataText.includes('tags: [travel, literature]') && metadataText.includes('aliases:'),
-  metadataUi: metadataText.includes('2026-05-02') && metadataText.includes('draft') && metadataText.includes('#travel') && metadataText.includes('#literature') && metadataText.includes('Hengdian notes') && metadataText.includes('Qin palace'),
+  frontmatterPreserved: ['title: Frontmatter Smoke','tags: [travel, literature]','aliases:'].every(value => storedPage.metadata.frontmatterRaw.includes(value)),
+  metadataUi: metadataText.includes('2026-05-02') && metadataText.includes('draft') && metadataText.includes('travel, literature') && metadataText.includes('Hengdian notes') && metadataText.includes('Qin palace'),
   metadataState: storedPage?.metadata?.sourceFilename?.endsWith('.md') && storedPage.metadata.tags.includes('travel') && storedPage.metadata.tags.includes('literature') && storedPage.metadata.date === '2026-05-02' && storedPage.metadata.status === 'draft' && storedPage.metadata.aliases.includes('Hengdian notes') && storedPage.metadata.frontmatter.title === 'Frontmatter Smoke',
   paragraph: pageText.includes('Imported Smoke') && pageText.includes('A paragraph with bold'),
   footnote: footnoteReferenceCount === 1 && footnoteDefinitionText.includes('Footnote content with bold text') && storedBlock?.content?.html?.includes('data-type="footnotes"'),
@@ -149,6 +154,15 @@ const checks = {
   indentedFence: pageHtml.includes('┌────┬────┐') && !pageText.includes('```'),
   importNotice: importNoticeClass?.includes('success') && importNoticeText.includes('Imported 1 page with 1 block')
 };
+
+checks.literalRoundTrip = await page.evaluate(async () => {
+  const { htmlToMarkdown, markdownToBlocks } = await import('/src/state.ts');
+  const literal = 'one  \n\n\n==keep==\n$math$ [[page]]';
+  const html = '<pre><code>' + literal + '</code></pre><table><tr><th>Name</th></tr><tr><td>x|y</td></tr></table>';
+  const doc = document.createElement('div');
+  doc.innerHTML = markdownToBlocks('test', htmlToMarkdown(html)).map(block => block.content.html).join('');
+  return doc.querySelector('pre code')?.textContent.trimEnd() === literal && doc.querySelector('td')?.textContent.trim() === 'x|y';
+});
 
 console.log(JSON.stringify({ checks }, null, 2));
 await browser.close();

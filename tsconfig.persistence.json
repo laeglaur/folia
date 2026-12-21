@@ -15,6 +15,7 @@
   },
   "include": [
     "src/state.ts",
+    "src/page-writes.ts",
     "src/vite-env.d.ts",
     "src/types.ts",
     "src/typora-theme-registry.ts"

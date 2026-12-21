@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { reloadTimelines, setItems } from 'tauri-plugin-widgets-api';
-import { foliaWidgetSnapshot, widgetImageData } from './App';
+import { foliaWidgetSnapshot, widgetImageData } from './widget-snapshot';
 import type { Block, Page } from './types';
 
 type Result = { block: Block; pageTitle: string };

@@ -469,6 +469,7 @@ await page.keyboard.type('[] first task');
 await page.keyboard.press('Enter');
 await page.keyboard.type('second task');
 let listHtml = await listComposer.evaluate((node) => node.innerHTML);
+
 checks.continuousTodoEntry = (listHtml.match(/data-type="taskItem"/g) ?? []).length >= 2 && listHtml.includes('first task') && listHtml.includes('second task');
 
 await resetApp();
@@ -526,10 +527,13 @@ const collapsedHtml = await collapseComposer.evaluate((node) => node.innerHTML);
 checks.persistedListCollapse = collapsedHtml.includes('data-list-collapsed="true"');
 
 await resetApp();
+await page.locator('.notebook-disclosure[aria-label^="Expand"]').evaluateAll(els=>els.forEach(el=>el.click()));
 await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Parent ops');
+await page.locator('.page-title').blur();
 await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Child ops');
+await page.locator('.page-title').blur();
 const childButton = page.getByRole('button', { name: /Child ops/ }).first();
 await childButton.focus();
 await page.keyboard.press('Shift+Tab');
@@ -561,6 +565,7 @@ checks.pageTreeDelete = !stateAfterPageDelete.pages.some((storedPage) => storedP
   stateAfterPageDelete.pages.some((storedPage) => storedPage.title === 'Parent ops');
 await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Delete from selected row');
+await page.locator('.page-title').blur();
 await page.getByRole('button', { name: /^Delete from selected row$/ }).first().click();
 await page.locator('.typora-workspace, .workspace').first().click({ position: { x: 8, y: 8 } });
 await page.keyboard.press('Backspace');
@@ -576,6 +581,7 @@ const stateAfterSelectedPageBackspace = await page.evaluate(() => JSON.parse(loc
 checks.pageCommandBackspaceDeletesSelectedPage = !stateAfterSelectedPageBackspace.pages.some((storedPage) => storedPage.title === 'Delete from selected row');
 await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Delete from icon');
+await page.locator('.page-title').blur();
 await page.getByLabel('More actions for Delete from icon', {exact:true}).click();
 await page.getByRole('menuitem', {name:'Delete Page',exact:true}).click();
 await page.waitForFunction(() => {
@@ -587,6 +593,7 @@ checks.pageIconDelete = !stateAfterPageIconDelete.pages.some((storedPage) => sto
 
 await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Page click rename source');
+await page.locator('.page-title').blur();
 await page.getByRole('button', { name: /^Page click rename source$/ }).first().dblclick();
 const pageRenameInput = page.getByLabel('Rename page Page click rename source').first();
 await pageRenameInput.fill('Page click renamed');
@@ -601,11 +608,13 @@ checks.pageDoubleClickRename = stateAfterPageRename.pages.some((storedPage) => s
 
 await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Draft cache first');
+await page.locator('.page-title').blur();
 const draftCacheComposer = page.locator('.composer').last();
 await draftCacheComposer.click();
 await page.keyboard.type('unsaved composer draft');
 await page.getByLabel('New page in Notebook', { exact: true }).click();
 await page.locator('.page-title').fill('Draft cache second');
+await page.locator('.page-title').blur();
 await page.getByRole('button', { name: /^Draft cache first$/ }).first().click();
 await page.waitForFunction(() => document.querySelector('.composer')?.textContent?.includes('unsaved composer draft'));
 checks.composerDraftSurvivesPageSwitch = (await page.locator('.composer').last().innerText()).includes('unsaved composer draft');

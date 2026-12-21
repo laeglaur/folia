@@ -1,3 +1,6 @@
+import { LibraryBackup } from './LibraryBackup';
+import { foliaWidgetSnapshot, widgetImageData } from './widget-snapshot';
+import { PageWrites, recoverDrafts } from './page-writes';
 import { portableWebviewDirectory } from './portable';
 import { setMixedListType } from './mixed-lists';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -324,315 +327,6 @@ const isEditorContentEmpty = (html: string, plainText = '') => {
   return !container.querySelector('img, video, audio, iframe, table, pre, [data-type="block-math"], [data-type="inline-math"]');
 };
 
-type FoliaWidgetRun = {
-  text: string;
-  bold?: boolean;
-  italic?: boolean;
-  code?: boolean;
-  highlight?: boolean;
-  color?: string;
-  backgroundColor?: string;
-};
-
-type FoliaWidgetLine = {
-  imageData?: string;
-  imageSource?: string;
-  kind: 'text' | 'heading' | 'task' | 'bullet' | 'numbered' | 'quote' | 'code' | 'image';
-  text: string;
-  runs?: FoliaWidgetRun[];
-  indent?: number;
-  checked?: boolean;
-  ordinal?: number;
-};
-
-type FoliaWidgetBlockSnapshot = {
-  id: string;
-  pageId: string;
-  pageTitle: string;
-  preview: string;
-  createdAt: string;
-  updatedAt: string;
-  lines: FoliaWidgetLine[];
-};
-
-const normalizeWidgetText = (value: string) => value
-  .replace(/\u00a0/g, ' ')
-  .replace(/\r\n?/g, '\n')
-  .replace(/\t/g, '    ')
-  .split('\n')
-  .map((line) => line.replace(/[ ]+$/g, ''))
-  .join('\n')
-  .trim();
-
-const compactWidgetPreview = (value: string, max = 72) => {
-  const compact = normalizeWidgetText(value).replace(/\s+/g, ' ').trim();
-  return compact.length > max ? `${compact.slice(0, max - 1)}...` : compact;
-};
-
-const widgetColorToHex = (value: string | null | undefined) => {
-  const raw = (value ?? '').trim().toLowerCase();
-  if (!raw || raw === 'inherit' || raw === 'initial' || raw === 'unset' || raw === 'transparent') return undefined;
-  const hex = raw.match(/^#([0-9a-f]{3,8})$/i);
-  if (hex) {
-    const digits = hex[1];
-    if (digits.length === 3 || digits.length === 4) {
-      return `#${digits.slice(0, 3).split('').map((part) => part + part).join('')}`;
-    }
-    return `#${digits.slice(0, 6)}`;
-  }
-  const rgb = raw.match(/^rgba?\(\s*([0-9.]+)(?:\s*,\s*|\s+)([0-9.]+)(?:\s*,\s*|\s+)([0-9.]+)(?:\s*(?:\/|,)\s*([0-9.]+%?))?\s*\)$/);
-  if (!rgb) return undefined;
-  const alpha = rgb[4]?.endsWith('%') ? Number(rgb[4].slice(0, -1)) / 100 : rgb[4] ? Number(rgb[4]) : 1;
-  if (!Number.isFinite(alpha) || alpha <= 0.05) return undefined;
-  const toHex = (component: string) => Math.max(0, Math.min(255, Math.round(Number(component))))
-    .toString(16)
-    .padStart(2, '0');
-  return `#${toHex(rgb[1])}${toHex(rgb[2])}${toHex(rgb[3])}`;
-};
-
-const widgetStyleFromElement = (element: Element, inherited: Omit<FoliaWidgetRun, 'text'>): Omit<FoliaWidgetRun, 'text'> => {
-  const tag = element.tagName.toLowerCase();
-  const style = element instanceof HTMLElement ? element.style : null;
-  const color = widgetColorToHex(style?.color);
-  const backgroundColor = widgetColorToHex(style?.backgroundColor);
-  return {
-    ...inherited,
-    bold: inherited.bold || tag === 'strong' || tag === 'b' || Number(style?.fontWeight) >= 600 || style?.fontWeight === 'bold',
-    italic: inherited.italic || tag === 'em' || tag === 'i' || style?.fontStyle === 'italic',
-    code: inherited.code || tag === 'code',
-    highlight: inherited.highlight || tag === 'mark' || Boolean(backgroundColor),
-    color: color ?? inherited.color,
-    backgroundColor: backgroundColor ?? inherited.backgroundColor
-  };
-};
-
-const normalizeWidgetInlineText = (value: string, preserveWhitespace: boolean) => {
-  const normalized = value.replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
-  return preserveWhitespace ? normalized : normalized.replace(/[ \f\v]+/g, ' ');
-};
-
-const mergeWidgetRuns = (runs: FoliaWidgetRun[]) => {
-  const merged: FoliaWidgetRun[] = [];
-  runs.forEach((run) => {
-    if (!run.text) return;
-    const last = merged[merged.length - 1];
-    const sameStyle = last
-      && Boolean(last.bold) === Boolean(run.bold)
-      && Boolean(last.italic) === Boolean(run.italic)
-      && Boolean(last.code) === Boolean(run.code)
-      && Boolean(last.highlight) === Boolean(run.highlight)
-      && (last.color ?? '') === (run.color ?? '')
-      && (last.backgroundColor ?? '') === (run.backgroundColor ?? '');
-    if (sameStyle) {
-      last.text += run.text;
-    } else {
-      merged.push({ ...run });
-    }
-  });
-  return merged;
-};
-
-const trimWidgetRuns = (runs: FoliaWidgetRun[]) => {
-  const trimmed = mergeWidgetRuns(runs).filter((run) => run.text);
-  while (trimmed.length && !trimmed[0].text.trim()) trimmed.shift();
-  while (trimmed.length && !trimmed[trimmed.length - 1].text.trim()) trimmed.pop();
-  if (trimmed.length) trimmed[0] = { ...trimmed[0], text: trimmed[0].text.replace(/^\s+/g, '') };
-  if (trimmed.length) {
-    const lastIndex = trimmed.length - 1;
-    trimmed[lastIndex] = { ...trimmed[lastIndex], text: trimmed[lastIndex].text.replace(/\s+$/g, '') };
-  }
-  return mergeWidgetRuns(trimmed).filter((run) => run.text);
-};
-
-const splitWidgetRunsByLine = (runs: FoliaWidgetRun[]) => {
-  const lines: FoliaWidgetRun[][] = [[]];
-  runs.forEach((run) => {
-    run.text.split('\n').forEach((part, index) => {
-      if (index > 0) lines.push([]);
-      if (part) lines[lines.length - 1].push({ ...run, text: part });
-    });
-  });
-  return lines.map(trimWidgetRuns).filter((line) => line.length);
-};
-
-const widgetRunsFromNode = (
-  node: Node,
-  inherited: Omit<FoliaWidgetRun, 'text'> = {},
-  preserveWhitespace = false
-): FoliaWidgetRun[] => {
-  if (node.nodeType === Node.TEXT_NODE) {
-    const text = normalizeWidgetInlineText(node.textContent ?? '', preserveWhitespace);
-    return text ? [{ ...inherited, text }] : [];
-  }
-  if (node instanceof HTMLBRElement) return [{ ...inherited, text: '\n' }];
-  if (!(node instanceof Element)) return [];
-  const nextStyle = widgetStyleFromElement(node, inherited);
-  return Array.from(node.childNodes).flatMap((child) => widgetRunsFromNode(child, nextStyle, preserveWhitespace || nextStyle.code));
-};
-
-const widgetRunsFromElement = (element: Element, preserveWhitespace = false) =>
-  trimWidgetRuns(widgetRunsFromNode(element, {}, preserveWhitespace));
-
-const pushWidgetLine = (
-  lines: FoliaWidgetLine[],
-  kind: FoliaWidgetLine['kind'],
-  runs: FoliaWidgetRun[],
-  options: Omit<FoliaWidgetLine, 'kind' | 'text' | 'runs'> = {}
-) => {
-  splitWidgetRunsByLine(runs).forEach((lineRuns) => {
-    const text = normalizeWidgetText(lineRuns.map((run) => run.text).join(''));
-    if (!text) return;
-    lines.push({ kind, text, runs: lineRuns, ...options });
-  });
-};
-
-const listItemContentClone = (item: Element) => {
-  const clone = item.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('ul, ol').forEach((node) => node.remove());
-  clone.querySelectorAll('label, input').forEach((node) => node.remove());
-  return clone;
-};
-
-const parseWidgetList = (list: Element, indent: number, lines: FoliaWidgetLine[]) => {
-  Array.from(list.children).filter((child) => child.tagName.toLowerCase() === 'li').forEach((item, index) => {
-    const checked = item.getAttribute('data-checked');
-    const isTask = checked === 'true' || checked === 'false' || item.getAttribute('data-type') === 'taskItem';
-    const kind = isTask ? 'task' : list.tagName.toLowerCase() === 'ol' ? 'numbered' : 'bullet';
-    const clone = listItemContentClone(item);
-    pushWidgetLine(
-      lines,
-      kind,
-      widgetRunsFromElement(clone),
-      {
-        indent,
-        checked: isTask ? checked === 'true' : undefined,
-        ordinal: list.tagName.toLowerCase() === 'ol' ? index + 1 : undefined
-      }
-    );
-    Array.from(item.children).forEach((child) => {
-      const tag = child.tagName.toLowerCase();
-      if (tag === 'ul' || tag === 'ol') parseWidgetList(child, indent + 1, lines);
-      child.querySelectorAll(':scope > ul, :scope > ol').forEach((nested) => parseWidgetList(nested, indent + 1, lines));
-    });
-  });
-};
-
-const blockWidgetLines = (block: Block) => {
-  const container = document.createElement('div');
-  container.innerHTML = block.content.html || '';
-  const lines: FoliaWidgetLine[] = [];
-
-  const visit = (element: Element, indent = 0) => {
-    const tag = element.tagName.toLowerCase();
-    if (element.matches('pre[data-terminal-fragment]')) {
-      try {
-        const fragment = JSON.parse(element.getAttribute('data-terminal-fragment') || '{}');
-        const parsed = new DOMParser().parseFromString(fragment.html, 'text/html');
-        const runs: FoliaWidgetRun[] = [];
-        const walk = (node: Node, inherited: Omit<FoliaWidgetRun, 'text'>) => {
-          if (node.nodeType === Node.TEXT_NODE) { runs.push({ ...inherited, text: node.textContent || '', code: true }); return; }
-          if (!(node instanceof Element)) return;
-          if (node.tagName === 'BR') { runs.push({ text: '\n', code: true }); return; }
-          const style = widgetStyleFromElement(node, inherited);
-          node.childNodes.forEach(child => walk(child, style));
-          if (['DIV', 'P', 'PRE'].includes(node.tagName) && runs.length && !runs[runs.length - 1].text.endsWith('\n')) runs.push({ text: '\n', code: true });
-        };
-        walk(parsed.body, { code: true });
-        const rows: FoliaWidgetRun[][] = [[]];
-        runs.forEach(run => run.text.split('\n').forEach((text, i) => { if (i) rows.push([]); if (text) rows[rows.length - 1].push({ ...run, text: text.replace(/\t/g, '    ') }); }));
-        if (!rows[rows.length - 1].length) rows.pop();
-        rows.forEach(row => lines.push({ kind: 'code', text: row.map(r => r.text).join('') || ' ', runs: row, indent }));
-        return;
-      } catch { /* Legacy or invalid payload falls back to readable code. */ }
-    }
-    if (tag === 'img') {
-      lines.push({ kind: 'image', text: element.getAttribute('alt') || '图片', imageSource: element.getAttribute('src') || '' });
-      return;
-    }
-    if ((tag === 'p' || tag === 'div') && element.querySelector('img, pre[data-terminal-fragment]')) {
-      Array.from(element.childNodes).forEach(child => {
-        if (child instanceof Element) visit(child, indent);
-        else if (child.textContent?.trim()) pushWidgetLine(lines, 'text', [{ text: child.textContent }]);
-      });
-      return;
-    }
-    if (tag === 'ul' || tag === 'ol') {
-      parseWidgetList(element, indent, lines);
-      return;
-    }
-    if (tag === 'pre' || tag === 'code') {
-      const text = (element.textContent ?? '').replace(/\t/g, '    ').replace(/\r\n?/g, '\n').trimEnd();
-      text.split('\n').forEach((line) => {
-        const trimmed = line.replace(/[ ]+$/g, '');
-        if (trimmed.trim()) lines.push({ kind: 'code', text: trimmed, runs: [{ text: trimmed, code: true }], indent });
-      });
-      return;
-    }
-    if (/^h[1-6]$/.test(tag)) {
-      pushWidgetLine(lines, 'heading', widgetRunsFromElement(element), { indent });
-      return;
-    }
-    if (tag === 'blockquote') {
-      pushWidgetLine(lines, 'quote', widgetRunsFromElement(element), { indent });
-      return;
-    }
-    if (tag === 'p' || tag === 'div') {
-      pushWidgetLine(lines, 'text', widgetRunsFromElement(element), { indent });
-      return;
-    }
-    Array.from(element.children).forEach((child) => visit(child, indent));
-  };
-
-  Array.from(container.children).forEach((child) => visit(child));
-  if (!lines.length && block.content.plainText.trim()) {
-    block.content.plainText.replace(/\r\n?/g, '\n').split('\n').forEach((line) => {
-      const text = line.replace(/\t/g, '    ').replace(/[ ]+$/g, '');
-      if (text.trim()) lines.push({ kind: 'text', text });
-    });
-  }
-  return lines.slice(0, 48);
-};
-
-const widgetImageCache = new Map<string, Promise<string | undefined>>();
-export const widgetImageData = (source: string): Promise<string | undefined> => {
-  if (widgetImageCache.has(source)) return widgetImageCache.get(source)!;
-  const task = new Promise<string | undefined>(resolve => {
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    const timer = window.setTimeout(() => resolve(undefined), 4000);
-    image.onload = () => {
-      window.clearTimeout(timer);
-      try {
-        const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-        canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/png').split(',')[1]);
-      } catch { resolve(undefined); }
-    };
-    image.onerror = () => { window.clearTimeout(timer); resolve(undefined); };
-    image.src = source;
-  });
-  if (widgetImageCache.size >= 80) widgetImageCache.delete(widgetImageCache.keys().next().value!);
-  widgetImageCache.set(source, task);
-  return task;
-};
-
-export const foliaWidgetSnapshot = (block: Block, page: Page | null): FoliaWidgetBlockSnapshot => {
-  const lines = blockWidgetLines(block);
-  const previewSource = lines.find((line) => line.text.trim())?.text || block.content.plainText || page?.title || 'folia block';
-  return {
-    id: block.id,
-    pageId: page?.id ?? block.pageId,
-    pageTitle: page?.title || 'Untitled',
-    preview: compactWidgetPreview(previewSource),
-    createdAt: block.createdAt,
-    updatedAt: block.updatedAt || block.createdAt,
-    lines
-  };
-};
-
 const mapWithConcurrency = async <Item, Result>(
   items: Item[],
   limit: number,
@@ -748,27 +442,80 @@ export function App() {
   const pendingCardEditRef = useRef<{ blockId: string; html: string; plainText: string; updatedAt: string } | null>(null);
   const pageDocumentSaveTimersRef = useRef<Record<string, number>>({});
   const pendingPageSavesRef = useRef(new Map<string, Parameters<typeof writePageDocument>[0]>());
-  const pageWritesRef = useRef(new Set<ReturnType<typeof writePageDocument>>());
+  const closingRef = useRef(false);
+  const [writes] = useState(() => new PageWrites(async (request, base) => {
+    if (cardModeBlockId) {
+      const target = (block: Block) => block.id === cardModeBlockId;
+      request = { ...request, blocks: request.blocks.filter(target) };
+      base = base.filter(target);
+    }
+    try {
+      const saved = await writePageDocument(request, base);
+      if (request.operation?.kind === 'block.create') {
+        localStorage.removeItem('folia.pending.' + request.operation.entityId);
+      }
+      return saved;
+    } catch (error) {
+      if (!closingRef.current || !String(error).includes('DOCUMENT_CONFLICT')) throw error;
+      const previous = new Map(base.map(block => [block.id, block.content.html]));
+      const changed = request.blocks.filter(block => block.content.html !== previous.get(block.id));
+      if (!changed.length) {
+        if (!window.confirm('页面结构已在其他窗口更改，是否放弃本次排序或置顶调整并关闭？')) throw error;
+        return null;
+      }
+      if (!window.confirm('另一窗口已修改「' + request.page.title +
+        '」。将本地修改的正文另存为恢复草稿并关闭？重新打开主窗口后可在原页面输入框中查看。')) throw error;
+      const html = changed.map(block => block.content.html).join('');
+      localStorage.setItem('folia.pending.' + createId('recovery'), JSON.stringify({ pageId: request.page.id, html }));
+      return null;
+    }
+  }));
   const persistPageDocument = (request: Parameters<typeof writePageDocument>[0]) => {
-    const write = writePageDocument(request);
-    pageWritesRef.current.add(write);
-    void write.then(() => pageWritesRef.current.delete(write), () => pageWritesRef.current.delete(write));
+    const write = writes.enqueue(request);
+    void write.then(saved => {
+      if (!saved) return;
+      if (!cardModeBlockId && stateRef.current.activePageId !== request.page.id &&
+          !pendingPageSavesRef.current.has(request.page.id)) writes.release(request.page.id);
+      if (cardModeBlockId) {
+        const block = saved.content.blocks.find(item => item.id === cardModeBlockId);
+        if (block) void emit<CardBlockUpdatedPayload>('notebook://card-block-updated', {
+          blockId: block.id, pageId: saved.page.id, ...block.content, updatedAt: block.updatedAt
+        }).catch(console.warn);
+      }
+    }, error => {
+      if (closingRef.current) return;
+      const message = '保存失败，修改仍在当前窗口。' + String(error).replace('DOCUMENT_CONFLICT: ', '');
+      if (cardModeBlockId) window.alert(message);
+      else setImportNotice({ kind: 'error', message });
+    }).catch(console.warn);
     return write;
   };
+  const drainPage = async (id: string) => {
+    const pending = pendingPageSavesRef.current.get(id);
+    if (pending) {
+      cancelPageDocumentSaves([id]);
+      await persistPageDocument(pending);
+    }
+    await writes.drain(id);
+  };
+  const drainPages = async (ids: Iterable<string>) => {
+    for (const id of ids) await drainPage(id);
+  };
+  const archiving = useRef(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const closeSaveRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (!isTauri()) return;
-    let closing = false;
     const currentWindow = getCurrentWindow();
     const listener = currentWindow.onCloseRequested(async event => {
       event.preventDefault();
-      if (closing) return;
-      closing = true;
+      if (closingRef.current || archiving.current) return;
+      closingRef.current = true;
       try {
         await closeSaveRef.current();
         await currentWindow.destroy();
       } catch (error) {
-        closing = false;
+        closingRef.current = false;
         window.alert(`保存失败，窗口保持打开：${String(error)}`);
       }
     });
@@ -1085,6 +832,16 @@ export function App() {
         return;
       }
 
+      if (!pageWindowPageId) {
+        try {
+          const recovered = recoverDrafts(localStorage, bootstrap.pages);
+          if (Object.keys(recovered).length) {
+            setDraftsByPageId(current => ({ ...current, ...recovered }));
+            setImportNotice({ kind: 'warning', message: '已恢复未保存的草稿到 ' +
+              bootstrap.pages.filter(page => page.id in recovered).map(page => page.title).join('、') });
+          }
+        } catch (error) { console.warn('Could not recover pending drafts', error); }
+      }
       const requestedPage = pageWindowPageId ? bootstrap.pages.find((page) => page.id === pageWindowPageId) : null;
       const initialState: AppState = {
         ...fallbackState,
@@ -1106,6 +863,7 @@ export function App() {
         console.warn('Could not load active page document from SQLite.', error);
       }
       if (cancelled) return;
+      writes.opened(activeDocument);
       setState(activeDocument ? mergePageDocument(initialState, activeDocument, isTauri()) : initialState);
       persistenceReadyRef.current = true;
     })();
@@ -1335,8 +1093,9 @@ export function App() {
     if (temporaryMarkdownPagesRef.current.some((item) => item.id === activePage.id)) return;
     const requestId = activePageDocumentRequestRef.current + 1;
     activePageDocumentRequestRef.current = requestId;
-    loadPageDocument(activePage.id).then((document) => {
+    drainPage(activePage.id).then(() => loadPageDocument(activePage.id)).then((document) => {
       if (cancelled || activePageDocumentRequestRef.current !== requestId || !document) return;
+      writes.opened(document);
       if (document.content.blocks.some((block) => /\bsrc=["'](?:blob:|data:)/i.test(block.content.html))) {
         void persistPageDocument({ page: document.page, blocks: document.content.blocks, operation: null }).catch((error) => {
           console.warn('Could not localize loaded page media.', error);
@@ -1348,6 +1107,7 @@ export function App() {
     });
     return () => {
       cancelled = true;
+      if (!pendingPageSavesRef.current.has(activePage.id)) writes.release(activePage.id);
     };
   }, [activePage?.id]);
 
@@ -1649,6 +1409,7 @@ export function App() {
         setCardLoadError('未找到这条内容。请回到笔记确认内容已保存，然后重试。');
         return;
       }
+      writes.opened(document);
       const pendingEdit = pendingCardEditRef.current?.blockId === cardModeBlockId ? pendingCardEditRef.current : null;
       if (!pendingEdit) {
         setCardDocument(document);
@@ -1681,15 +1442,6 @@ export function App() {
           ? { ...payload, page: nextPage, block: nextBlock ?? payload.block }
           : payload
       ));
-      void emit<CardBlockUpdatedPayload>('notebook://card-block-updated', {
-        blockId: cardModeBlockId,
-        pageId: nextPage.id,
-        html: cleanHtml,
-        plainText: pendingEdit.plainText,
-        updatedAt
-      }).catch((error) => {
-        console.warn('Could not broadcast card block update.', error);
-      });
       schedulePageDocumentSave(nextPage, nextBlocks, operation, 0);
     }).catch((error) => {
       console.warn('Could not load pinned card block document.', error);
@@ -2365,8 +2117,9 @@ export function App() {
       payload: { key: 'pinned' }
     });
     try {
-      cancelPageDocumentSaves([pageId]);
+      await drainPage(pageId);
       const document = await loadPageDocument(pageId);
+      writes.opened(document);
       if (!document) {
         setPinnedBlockPayloads((current) => current.filter((payload) => payload.block.id !== blockId));
         return;
@@ -2617,8 +2370,8 @@ export function App() {
       payload: { pageId: targetPage.id, index, block: targetBlock }
     });
 
-    cancelPageDocumentSaves([targetPage.id]);
     try {
+      await drainPage(targetPage.id);
       const persisted = isTauri()
         ? await persistBlockDelete({ pageId: targetPage.id, blockId, operation })
         : null;
@@ -2631,6 +2384,7 @@ export function App() {
       setPinnedBlockPayloads((current) => current.filter((payload) => payload.block.id !== blockId));
       setState((current) => applyBlockDeleteToViewState(current, nextPage, nextBlocks, blockId, operation, isTauri()));
       if (persisted) {
+        writes.opened(persisted);
         setState((current) => current.activePageId === persisted.page.id ? mergePageDocument(current, persisted, isTauri()) : current);
       } else {
         persistPageDocumentSnapshot(nextPage, nextBlocks, operation);
@@ -2702,11 +2456,13 @@ export function App() {
       kind: 'block.restore_delete',
       payload: { trashId: trashItem.id }
     });
+    await drainPage(trashItem.parentId ?? stateRef.current.activePageId);
     const tree = await restoreTrashItem({ trashId: trashItem.id, operation });
     if (tree) reconcileNotebookTree(tree);
     const targetPageId = trashItem.parentId ?? snapshot?.pageId ?? stateRef.current.activePageId;
     const document = targetPageId ? await loadPageDocument(targetPageId) : null;
     if (document) {
+      writes.opened(document);
       setState((current) => mergePageDocument(current, document, isTauri()));
       setActiveEditor({ kind: 'block', blockId: trashItem.sourceId });
       window.setTimeout(() => blockEditorRefs.current[trashItem.sourceId]?.commands.focus('start'), 0);
@@ -2736,6 +2492,15 @@ export function App() {
     };
     const nextBlocks = [...currentPageBlocks, block];
     const operation = createOperation({ entity: 'block', entityId: block.id, kind: 'block.create', payload: block });
+    if (isTauri() && !temporaryMarkdownPagesRef.current.some(item => item.id === currentPage.id)) {
+      if (!persistenceReadyRef.current) return;
+      try {
+        localStorage.setItem('folia.pending.' + block.id, JSON.stringify({ pageId: currentPage.id, html }));
+      } catch {
+        setImportNotice({ kind: 'error', message: '无法保存草稿，内容仍在输入框中。' });
+        return;
+      }
+    }
     applyPageDocumentToView(nextPage, nextBlocks, operation);
     persistPageDocumentSnapshot(nextPage, nextBlocks, operation);
     localStorage.removeItem(`folia.draft.${currentPage.id}`);
@@ -2778,6 +2543,7 @@ export function App() {
     const cleanHtml = stripOutlineAnchors(html);
     const updatedAt = new Date().toISOString();
     const document = cardDocument;
+    if (document?.content.blocks.some(block => block.id === blockId && block.content.html === cleanHtml)) return;
     if (!document) {
       if (cardModeBlockId === blockId && newCardMode) {
         pendingCardEditRef.current = { blockId, html: cleanHtml, plainText, updatedAt };
@@ -2804,17 +2570,6 @@ export function App() {
         ? { ...payload, page: nextPage, block: nextBlock ?? payload.block }
         : payload
     ));
-    if (isTauri() && nextBlock) {
-      void emit<CardBlockUpdatedPayload>('notebook://card-block-updated', {
-        blockId,
-        pageId: nextPage.id,
-        html: cleanHtml,
-        plainText,
-        updatedAt
-      }).catch((error) => {
-        console.warn('Could not broadcast card block update.', error);
-      });
-    }
     schedulePageDocumentSave(nextPage, nextBlocks, operation, 350);
   };
 
@@ -2847,7 +2602,9 @@ export function App() {
     if (!page || !page.blockIds.length) return;
     try {
       const isActiveTarget = pageId === stateRef.current.activePageId;
+      if (!isActiveTarget) await drainPage(pageId);
       const document = isTauri() && !isActiveTarget ? await loadPageDocument(pageId) : null;
+      writes.opened(document);
       const sourcePage = document?.page ?? page;
       const sourceBlocks = document?.content.blocks
         ?? (isActiveTarget ? blocksForCurrentPage(sourcePage, stateRef.current, activePageBlocksRef.current) : blocksForPage(sourcePage, stateRef.current.blocks));
@@ -3128,7 +2885,7 @@ export function App() {
     setState((current) => applyPageExpandedToggleToViewState(current, pageId));
   };
 
-  const movePageToPath = (pageId: string, notebookId: string, parentId: string | null) => {
+  const movePageToPath = async (pageId: string, notebookId: string, parentId: string | null) => {
     if (pageId === parentId) return;
     const targetNotebook = state.notebooks.find((notebook) => notebook.id === notebookId);
     if (!targetNotebook) return;
@@ -3151,6 +2908,10 @@ export function App() {
       kind: 'page.move',
       payload: { notebookId, parentId }
     });
+    if (isTauri()) {
+      try { await drainPages([pageId, ...descendantsOfPage(pageId, state.pages).map(child => child.id)]); }
+      catch (error) { setImportNotice({ kind: 'error', message: '保存失败，已取消移动。' + String(error) }); return; }
+    }
     void persistPageMove({ pageId, notebookId, parentId, operation })
       .then(reconcileNotebookTree)
       .catch((error) => {
@@ -3296,13 +3057,16 @@ export function App() {
     reconcileNotebookTree(persistedTree);
   };
 
-  const deletePageTree = (pageId: string) => {
+  const deletePageTree = async (pageId: string) => {
     const page = state.pages.find((candidate) => candidate.id === pageId);
     if (!page) return;
     const deletedPages = [page, ...descendantsOfPage(pageId, state.pages)];
     const deletedPageIds = new Set(deletedPages.map((deletedPage) => deletedPage.id));
     const deletedBlockIds = new Set(deletedPages.flatMap((deletedPage) => deletedPage.blockIds));
-    cancelPageDocumentSaves(deletedPageIds);
+    if (isTauri()) {
+      try { await drainPages(deletedPageIds); }
+      catch (error) { setImportNotice({ kind: 'error', message: '保存失败，已取消删除。' + String(error) }); return; }
+    }
     const fallbackPage = state.pages.some((candidate) => candidate.notebookId === page.notebookId && !deletedPageIds.has(candidate.id))
       ? null
       : createPage(page.notebookId, 'Inbox');
@@ -3398,13 +3162,16 @@ export function App() {
     reconcileNotebookTree(persistedTree);
   };
 
-  const deleteNotebook = (notebookId: string) => {
+  const deleteNotebook = async (notebookId: string) => {
     const notebook = state.notebooks.find((candidate) => candidate.id === notebookId);
     if (!notebook || state.notebooks.length <= 1) return;
     const deletedPages = state.pages.filter((page) => page.notebookId === notebookId);
     const deletedPageIds = new Set(deletedPages.map((page) => page.id));
     const deletedBlockIds = new Set(deletedPages.flatMap((page) => page.blockIds));
-    cancelPageDocumentSaves(deletedPageIds);
+    if (isTauri()) {
+      try { await drainPages(deletedPageIds); }
+      catch (error) { setImportNotice({ kind: 'error', message: '保存失败，已取消删除。' + String(error) }); return; }
+    }
     const operation = createOperation({
       entity: 'notebook',
       entityId: notebookId,
@@ -3599,6 +3366,8 @@ export function App() {
   const exportJson = async () => {
     try {
       if (isTauri()) await flushPageDocumentSave(activePage, activePageBlocksRef.current);
+      await drainPages([...pendingPageSavesRef.current.keys()]);
+      await writes.drainAll();
       const backupState = isTauri() ? await loadFullBackupState() : state;
       downloadTextFile('notebook-backup.json', JSON.stringify(backupState, null, 2), 'application/json;charset=utf-8');
     } catch (error) {
@@ -3631,6 +3400,7 @@ export function App() {
       });
       const restored = await restorePageRevision({ pageId: activePage.id, revisionId: latestRevision.id, operation });
       if (!restored) return;
+      writes.opened(restored);
       setState((current) => applyRestoredPageDocumentToViewState(current, restored, operation, isTauri()));
       setPinnedBlockPayloads(await listPinnedBlocks());
       setImportNotice({ kind: 'success', message: `Restored previous version of "${restored.page.title}".` });
@@ -3652,6 +3422,7 @@ export function App() {
         kind: `${item?.itemType ?? 'trash'}.restore_trash`,
         payload: { trashId }
       });
+      await drainPage(item?.parentId ?? stateRef.current.activePageId);
       const tree = await restoreTrashItem({ trashId, operation });
       if (tree) reconcileNotebookTree(tree);
       const pageId = item?.itemType === 'block'
@@ -3660,6 +3431,7 @@ export function App() {
           ? item.sourceId
           : stateRef.current.activePageId;
       const document = pageId ? await loadPageDocument(pageId) : null;
+      writes.opened(document);
       if (document) setState((current) => mergePageDocument(current, document, isTauri()));
       setPinnedBlockPayloads(await listPinnedBlocks());
       void refreshTrashItems();
@@ -4270,6 +4042,9 @@ export function App() {
     });
     void listen<CardBlockUpdatedPayload>('notebook://card-block-updated', (event) => {
       const update = event.payload;
+      // An incoming event must never replace unsaved local typing.
+      if (pendingPageSavesRef.current.has(update.pageId) || writes.busy(update.pageId)) return;
+      writes.acceptRemote(update.pageId, update.blockId, { html: update.html, plainText: update.plainText }, update.updatedAt);
       setPinnedBlockPayloads((current) => current.map((payload) =>
         payload.block.id === update.blockId
           ? {
@@ -4696,23 +4471,30 @@ export function App() {
   };
 
   closeSaveRef.current = async () => {
-    if (!persistenceReadyRef.current) return;
+    if (!persistenceReadyRef.current) {
+      if (pendingCardEditRef.current || (cardModeBlockId && blockEditorRefs.current[cardModeBlockId]?.isEmpty === false)) {
+        throw new Error('内容仍在载入，请稍后再试。');
+      }
+      return;
+    }
     Object.values(pageDocumentSaveTimersRef.current).forEach(timer => window.clearTimeout(timer));
     pageDocumentSaveTimersRef.current = {};
     if (workspacePreferencesSaveTimerRef.current) window.clearTimeout(workspacePreferencesSaveTimerRef.current);
-    await Promise.all([...pageWritesRef.current]);
-    for (const request of pendingPageSavesRef.current.values()) await persistPageDocument(request);
-    pendingPageSavesRef.current.clear();
+    if (cardModeBlockId && cardDocument) {
+      const editor = blockEditorRefs.current[cardModeBlockId];
+      if (editor && stripOutlineAnchors(editor.getHTML()) !== cardModeBlock?.content.html) {
+        const blocks = cardDocument.content.blocks.map(block => block.id === cardModeBlockId
+          ? { ...block, content: { html: stripOutlineAnchors(editor.getHTML()), plainText: editor.getText() }, updatedAt: new Date().toISOString() }
+          : block);
+        pendingPageSavesRef.current.set(cardDocument.page.id, { page: cardDocument.page, blocks, operation: null });
+      }
+    }
+    await drainPages([...pendingPageSavesRef.current.keys()]);
+    await writes.drainAll();
     if (cardModeBlockId) {
       const editor = blockEditorRefs.current[cardModeBlockId];
-      const pageId = cardModeBlock?.pageId;
-      const document = pageId ? await loadPageDocument(pageId) : null;
-      if (editor && document) {
-        const blocks = document.content.blocks.map(block => block.id === cardModeBlockId
-          ? { ...block, content: { html: editor.getHTML(), plainText: editor.getText() }, updatedAt: new Date().toISOString() }
-          : block);
-        await persistPageDocument({ page: document.page, blocks, operation: null });
-      }
+      const document = cardDocument;
+      if (editor && !document && !isEditorContentEmpty(editor.getHTML(), editor.getText())) throw new Error('卡片仍在载入，请稍后再试。');
     } else {
       const editor = composerEditorRef.current;
       if (editor) {
@@ -4822,6 +4604,7 @@ export function App() {
     onMarkdownFolderChange: (files: FileList | null) => void importMarkdownFolder(files),
     onExportMarkdown: exportMarkdown,
     onExportJson: exportJson,
+    onLibraryBackup: () => setBackupOpen(true),
     onRestorePageVersion: () => void restorePreviousPageVersion(),
     trashItems,
     onRestoreTrashItem: (trashId: number) => void restoreTrashItemById(trashId),
@@ -5250,6 +5033,10 @@ export function App() {
           </div>
         );
       })() : null}
+      {backupOpen && <LibraryBackup archiving={archiving} flush={async () => {
+        if (!persistenceReadyRef.current || closingRef.current) throw new Error('笔记库尚未就绪');
+        await closeSaveRef.current();
+      }} close={() => setBackupOpen(false)} />}
       {metadataRequest ? (
         <div className="metadata-dialog-backdrop" onClick={() => setMetadataRequest(null)}>
           <form className="metadata-dialog" role="dialog" aria-modal="true" aria-label="Add metadata field"

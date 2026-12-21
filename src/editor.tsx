@@ -1,3 +1,4 @@
+import { blockIndentNodeNames, blockIndentAttributes, runTextBlockIndentCommand } from './block-indent';
 import { MixedListInput, sinkAcrossListTypes, liftAcrossListTypes } from './mixed-lists';
 import { useEffect, useRef, useState } from 'react';
 import { Bold, Pilcrow, RotateCcw, Braces, CheckSquare, ChevronRight, Highlighter, Indent, Italic, Keyboard, List, ListOrdered, Outdent, Paperclip, Quote, Sigma, Strikethrough, Table2, Type, Underline as UnderlineIcon } from 'lucide-react';
@@ -358,95 +359,6 @@ export const runListIndentCommand = (editor: Editor, direction: 'in' | 'out') =>
   if (runTextBlockIndentCommand(editor, direction)) return true;
 
   return runMediaIndentCommand(editor, direction);
-};
-
-const blockIndentNodeNames = ['paragraph', 'heading', 'blockquote'];
-const blockIndentNodeNameSet = new Set(blockIndentNodeNames);
-const blockIndentExcludedAncestorNames = new Set(['codeBlock', 'listItem', 'taskItem', 'table', 'tableRow', 'tableCell', 'tableHeader']);
-const maxBlockIndent = 8;
-
-const clampBlockIndent = (value: number) => Math.max(0, Math.min(maxBlockIndent, value));
-
-const parseBlockIndent = (element: HTMLElement) => {
-  const raw = element.getAttribute('data-indent');
-  if (raw) {
-    const numeric = Number.parseInt(raw, 10);
-    if (Number.isFinite(numeric)) return clampBlockIndent(numeric);
-  }
-
-  const marginLeft = element.style.marginLeft;
-  if (!marginLeft) return 0;
-  const numeric = Number.parseFloat(marginLeft);
-  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
-  if (marginLeft.endsWith('em')) return clampBlockIndent(Math.round(numeric / 2));
-  if (marginLeft.endsWith('px')) return clampBlockIndent(Math.round(numeric / 32));
-  return 0;
-};
-
-const blockIndentAttributes = () => ({
-  blockIndent: {
-    default: 0,
-    parseHTML: (element: HTMLElement) => parseBlockIndent(element),
-    renderHTML: (attributes: Record<string, unknown>) => {
-      const indent = typeof attributes.blockIndent === 'number' ? clampBlockIndent(attributes.blockIndent) : 0;
-      return indent > 0
-        ? {
-            'data-indent': String(indent),
-            style: `margin-left: ${indent * 2}em;`
-          }
-        : {};
-    }
-  }
-});
-
-const hasExcludedBlockIndentAncestor = (resolvedPos: ReturnType<Editor['state']['doc']['resolve']>, depth: number) => {
-  for (let currentDepth = depth - 1; currentDepth >= 0; currentDepth -= 1) {
-    if (blockIndentExcludedAncestorNames.has(resolvedPos.node(currentDepth).type.name)) return true;
-  }
-  return false;
-};
-
-const runTextBlockIndentCommand = (editor: Editor, direction: 'in' | 'out') => {
-  const { state } = editor;
-  const { selection } = state;
-  const targets = new Map<number, NonNullable<ReturnType<Editor['state']['doc']['nodeAt']>>>();
-
-  if (selection.empty) {
-    const { $from } = selection;
-    for (let depth = $from.depth; depth > 0; depth -= 1) {
-      const node = $from.node(depth);
-      if (!blockIndentNodeNameSet.has(node.type.name)) continue;
-      if (hasExcludedBlockIndentAncestor($from, depth)) return false;
-      targets.set($from.before(depth), node);
-      break;
-    }
-  } else {
-    state.doc.nodesBetween(selection.from, selection.to, (node, pos, parent) => {
-      if (blockIndentExcludedAncestorNames.has(node.type.name)) return false;
-      if (!blockIndentNodeNameSet.has(node.type.name)) return true;
-      if (parent && blockIndentExcludedAncestorNames.has(parent.type.name)) return false;
-      targets.set(pos, node);
-      return false;
-    });
-  }
-
-  if (!targets.size) return false;
-
-  let transaction = state.tr;
-  let changed = false;
-  targets.forEach((node, pos) => {
-    const currentIndent = clampBlockIndent(Number(node.attrs.blockIndent ?? 0));
-    const nextIndent = clampBlockIndent(currentIndent + (direction === 'in' ? 1 : -1));
-    if (nextIndent === currentIndent) return;
-    changed = true;
-    transaction = transaction.setNodeMarkup(pos, undefined, {
-      ...node.attrs,
-      blockIndent: nextIndent
-    });
-  });
-
-  if (changed) editor.view.dispatch(transaction.scrollIntoView());
-  return true;
 };
 
 const mediaNodeNames = ['image', 'video', 'audio', 'mediaEmbed'];
@@ -1616,7 +1528,8 @@ const normalizePastedHtml = (html: string) => {
   const inlineElements = Array.from(doc.querySelectorAll<HTMLElement>('span, font'));
   inlineElements.forEach((element) => {
     if (isSemanticPastedSpan(element)) return;
-    const safeStyle = pastedInlineStyle(element);
+    const safeStyle = element.hasAttribute('data-folia-color') || element.closest('pre, [data-terminal-snippet]')
+      ? pastedInlineStyle(element) : '';
     if (!safeStyle) {
       unwrapElement(element);
       return;
@@ -2028,7 +1941,8 @@ const codeRichPasteAttributes = (element: HTMLElement) => {
     return ` data-type="inline-math"${latex ? ` data-latex="${escapeHtml(latex)}"` : ''}`;
   }
   if (tag === 'span') {
-    const safeStyle = pastedInlineStyle(element);
+    const safeStyle = element.hasAttribute('data-folia-color') || element.closest('pre, [data-terminal-snippet]')
+      ? pastedInlineStyle(element) : '';
     return safeStyle ? ` style="${escapeHtml(safeStyle)}"` : '';
   }
   return '';
@@ -2829,6 +2743,10 @@ const NotebookShortcuts = Extension.create<{
         const { $from } = state.selection;
         if ($from.parent.type.name !== 'paragraph') return false;
         const text = $from.parent.textContent.trim();
+        if ((text === '[]' || text === '【】') && state.selection.empty && $from.pos === $from.end()) {
+          return this.editor.chain().deleteRange({ from: $from.start(), to: $from.end() })
+            .toggleTaskList().updateAttributes('taskItem', { todoStyle: text === '【】' ? 'bracket' : 'plain' }).run();
+        }
         if (replaceCurrentParagraph(this.editor, 'blockquote')) return true;
         if (replaceCurrentParagraph(this.editor, 'blockMath')) return true;
         if (['>', '/quote'].includes(text)) {
@@ -2894,7 +2812,18 @@ const createEditorExtensions = (
   PastedTextStyle,
   TerminalSnippet,
   KeyboardKey,
-  Link.configure({
+  Link.extend({
+    addAttributes() {
+      return {
+        ...this.parent?.(),
+        'data-page-id': { default: null, parseHTML: element => {
+          const href = element.getAttribute('href') ?? '';
+          return href.startsWith('page:') ? href.slice(5).split('#')[0] : null;
+        } }
+      };
+    }
+  }).configure({
+    protocols: ['page'],
     autolink: true,
     defaultProtocol: 'https',
     openOnClick: false

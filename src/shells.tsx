@@ -213,6 +213,7 @@ type ToolControlsProps = {
   onMarkdownFolderChange: (files: FileList | null) => void;
   onExportMarkdown: () => void;
   onExportJson: () => void;
+  onLibraryBackup: () => void;
   onRestorePageVersion: () => void;
   trashItems: TrashItemPayload[];
   onRestoreTrashItem: (trashId: number) => void;
@@ -240,6 +241,7 @@ function ToolControls({
   onMarkdownFolderChange,
   onExportMarkdown,
   onExportJson,
+  onLibraryBackup,
   onRestorePageVersion,
   trashItems,
   onRestoreTrashItem,
@@ -317,6 +319,7 @@ function ToolControls({
       <button className="secondary-button" type="button" onClick={() => markdownFolderInputRef.current?.click()}><FileUp size={15} /> Import folder</button>
       <button className="secondary-button" type="button" onClick={onExportMarkdown}><Download size={15} /> Markdown</button>
       <button className="secondary-button" type="button" onClick={onExportJson}><Upload size={15} /> Backup</button>
+      {isTauri() && <button className="secondary-button" type="button" onClick={onLibraryBackup}>完整备份与恢复</button>}
       <button className="secondary-button" type="button" onClick={onRestorePageVersion}><History size={15} /> Restore page</button>
       <button className="secondary-button" type="button" onClick={onEmptyTrash} disabled={trashBusy}><Trash2 size={15} /> {trashBusy ? 'Emptying trash' : 'Empty trash'}</button>
       </div>

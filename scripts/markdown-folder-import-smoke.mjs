@@ -69,7 +69,8 @@ await page.waitForFunction(() => {
   return Array.isArray(storedState.blocks) && storedState.blocks.length >= 2;
 });
 
-const pageTreeText = await page.locator('.page-tree').innerText();
+await page.locator('.notebook-disclosure[aria-label^="Expand"]').evaluateAll(els=>els.forEach(el=>el.click()));
+const pageTreeText = (await page.locator('.page-row-shell, .file-node-row-shell').allTextContents()).join(' ');
 const pageHtml = await page.locator('.page-surface').evaluate((node) => node.innerHTML);
 const importNoticeText = await page.locator('.import-notice').innerText();
 const storedState = await page.evaluate(() => JSON.parse(localStorage.getItem('block-first-notebook.state.v1') ?? '{}'));
@@ -80,6 +81,7 @@ const dayPage = storedState.pages?.find((storedPage) => storedPage.title === 'da
 const reviewPage = storedState.pages?.find((storedPage) => storedPage.title === 'review');
 const dayBlock = storedState.blocks?.find((block) => dayPage?.blockIds?.includes(block.id));
 const reviewBlock = storedState.blocks?.find((block) => reviewPage?.blockIds?.includes(block.id));
+
 
 const checks = {
   notebookName: activeNotebook?.name === 'work-notes',

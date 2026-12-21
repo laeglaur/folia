@@ -904,3 +904,29 @@ body[data-content-theme="typora-everforest-dark"] {
 .typora-theme[data-content-theme="typora-paperglow"] .typora-write .typora-block-doc {
   li > p {margin-block:5px;}
 }
+
+/* These themes give the fence little or no horizontal padding. */
+.typora-theme:is(
+  [data-content-theme="typora-swiss"],
+  [data-content-theme="typora-inkwell"],
+  [data-content-theme="typora-print"],
+  [data-content-theme="typora-blackout"]
+) .typora-block-doc pre.md-fences.notebook-code-block {
+  padding-inline: 16px !important;
+}
+
+/* Keep spacing between quoted paragraphs, leaving the outer gaps to the quote. */
+.typora-theme:is(
+  [data-content-theme="typora-proof"],
+  [data-content-theme="typora-swiss"],
+  [data-content-theme="typora-folio"],
+  [data-content-theme="typora-torillic"],
+  [data-content-theme="typora-law"],
+  [data-content-theme="typora-blackout"],
+  [data-content-theme="typora-everforest-light"],
+  [data-content-theme="typora-everforest-dark"],
+  [data-content-theme="typora-latex"]
+) .typora-block-doc blockquote {
+  > p:first-child { margin-top: 0; }
+  > p:last-child { margin-bottom: 0; }
+}

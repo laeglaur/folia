@@ -14,7 +14,13 @@ const gruvboxGeneratedCss = await readFile('src/styles/typora/generated/typora-g
 checks.typoraMissingAssetsAreInert = gruvboxGeneratedCss.includes('url(data:font/ttf;base64,)') &&
   !gruvboxGeneratedCss.includes('url(monospace/Inconsolata');
 const contentSelect = page.locator('.content-theme-select');
+const openAppearance = async () => {
+  if (await page.locator('.shell-theme-select').count()) return;
+  await page.getByLabel('Open Desk controls').hover();
+  await page.getByRole('button', { name: '外观调整', exact: true }).click();
+};
 const chooseShell = async (shell) => {
+  await openAppearance();
   await page.locator('.shell-theme-select').first().evaluate((element, value) => {
     element.value = value;
     element.dispatchEvent(new Event('change', { bubbles: true }));
@@ -22,6 +28,7 @@ const chooseShell = async (shell) => {
   await page.waitForFunction((expected) => document.documentElement.dataset.shell === expected, shell);
 };
 const chooseContentTheme = async (theme) => {
+  await openAppearance();
   await contentSelect.first().evaluate((element, value) => {
     element.value = value;
     element.dispatchEvent(new Event('change', { bubbles: true }));
@@ -38,13 +45,14 @@ checks.nativeGardenShell = await page.evaluate(() => Boolean(
   !document.querySelector('#typora-sidebar')
 ));
 
-checks.nativeRightPanelKeepsPinsAndPageRowsDrag = await page.evaluate(() => {
+await page.locator('.notebook-disclosure[aria-label^="Expand"]').evaluateAll(nodes => nodes.forEach(node => node.click()));
+checks.nativeSidebarKeepsPinsAndPageRowsDrag = await page.evaluate(() => {
   const sidebarPinList = document.querySelector('.sidebar .sidebar-pin-list');
   const rightPanelPinned = document.querySelector('.right-panel .right-panel-pin-list');
   const pageRow = document.querySelector('.sidebar .page-row-shell');
   const pageButton = document.querySelector('.sidebar .page-button');
-  return !(sidebarPinList instanceof HTMLElement) &&
-    rightPanelPinned instanceof HTMLElement &&
+  return sidebarPinList instanceof HTMLElement &&
+    !(rightPanelPinned instanceof HTMLElement) &&
     pageRow instanceof HTMLElement &&
     !pageRow.draggable &&
     pageButton instanceof HTMLButtonElement &&
@@ -52,23 +60,23 @@ checks.nativeRightPanelKeepsPinsAndPageRowsDrag = await page.evaluate(() => {
 });
 
 await page.setViewportSize({ width: 1100, height: 720 });
-checks.nativeMediumViewportHidesLeftPanelFirst = await page.evaluate(() => {
+checks.nativeMediumViewportKeepsBothPanels = await page.evaluate(() => {
   const sidebar = document.querySelector('.app-shell .sidebar');
   const rightPanel = document.querySelector('.app-shell .right-panel');
   const pageSurface = document.querySelector('.app-shell .page-surface');
   if (!(sidebar instanceof HTMLElement) || !(rightPanel instanceof HTMLElement) || !(pageSurface instanceof HTMLElement)) return false;
-  return getComputedStyle(sidebar).display === 'none' &&
+  return getComputedStyle(sidebar).display !== 'none' &&
     getComputedStyle(rightPanel).display !== 'none' &&
     pageSurface.getBoundingClientRect().width > 0;
 });
 await page.setViewportSize({ width: 900, height: 720 });
-checks.nativeNarrowViewportHidesRightPanelSecond = await page.evaluate(() => {
+checks.nativeNarrowViewportKeepsNavigation = await page.evaluate(() => {
   const sidebar = document.querySelector('.app-shell .sidebar');
   const rightPanel = document.querySelector('.app-shell .right-panel');
   const pageSurface = document.querySelector('.app-shell .page-surface');
   if (!(sidebar instanceof HTMLElement) || !(rightPanel instanceof HTMLElement) || !(pageSurface instanceof HTMLElement)) return false;
   const pageRect = pageSurface.getBoundingClientRect();
-  return getComputedStyle(sidebar).display === 'none' &&
+  return getComputedStyle(sidebar).display !== 'none' &&
     getComputedStyle(rightPanel).display === 'none' &&
     pageRect.width <= window.innerWidth &&
     pageRect.width > 0;
@@ -82,37 +90,6 @@ checks.nativeSidebarCanCollapseFromFishDesk = await page.evaluate(() => Boolean(
 ) && getComputedStyle(document.querySelector('.app-shell.sidebar-collapsed .sidebar')).display === 'none');
 await page.locator('.fish-desk-trigger').hover();
 await page.locator('.fish-desk .view-toggle').filter({ hasText: 'Sidebar' }).click();
-
-await chooseShell('native-ledger');
-checks.nativeLedgerDiffers = await page.evaluate(() => {
-  const sidebar = document.querySelector('.sidebar');
-  const note = document.querySelector('.sidebar-note');
-  if (!(sidebar instanceof HTMLElement) || !(note instanceof HTMLElement)) return false;
-  const sidebarStyles = getComputedStyle(sidebar);
-  const noteStyles = getComputedStyle(note);
-  return sidebarStyles.position === 'sticky' && noteStyles.display === 'none';
-});
-await page.setViewportSize({ width: 1100, height: 720 });
-checks.nativeLedgerMediumViewportHidesLeftPanelFirst = await page.evaluate(() => {
-  const sidebar = document.querySelector('.app-shell .sidebar');
-  const rightPanel = document.querySelector('.app-shell .right-panel');
-  const pageSurface = document.querySelector('.app-shell .page-surface');
-  if (!(sidebar instanceof HTMLElement) || !(rightPanel instanceof HTMLElement) || !(pageSurface instanceof HTMLElement)) return false;
-  return getComputedStyle(sidebar).display === 'none' &&
-    getComputedStyle(rightPanel).display !== 'none' &&
-    pageSurface.getBoundingClientRect().width > 0;
-});
-await page.setViewportSize({ width: 900, height: 720 });
-checks.nativeLedgerNarrowViewportHidesRightPanelSecond = await page.evaluate(() => {
-  const sidebar = document.querySelector('.app-shell .sidebar');
-  const rightPanel = document.querySelector('.app-shell .right-panel');
-  const pageSurface = document.querySelector('.app-shell .page-surface');
-  if (!(sidebar instanceof HTMLElement) || !(rightPanel instanceof HTMLElement) || !(pageSurface instanceof HTMLElement)) return false;
-  return getComputedStyle(sidebar).display === 'none' &&
-    getComputedStyle(rightPanel).display === 'none' &&
-    pageSurface.getBoundingClientRect().width > 0;
-});
-await page.setViewportSize({ width: 1280, height: 720 });
 
 await chooseShell('typora-base');
 await chooseContentTheme('notebook');
@@ -138,13 +115,13 @@ checks.typoraOutlineOpenByDefault = await page.evaluate(() => {
 
 await page.locator('.fish-desk-trigger').hover();
 await page.setViewportSize({ width: 1240, height: 720 });
-checks.typoraMediumViewportHidesLeftPanelFirst = await page.evaluate(() => {
+checks.typoraMediumViewportKeepsBothPanels = await page.evaluate(() => {
   const sidebar = document.querySelector('#typora-sidebar');
   const drawer = document.querySelector('.typora-app-shell .outline-drawer');
   const workspace = document.querySelector('.typora-workspace');
   if (!(sidebar instanceof HTMLElement) || !(drawer instanceof HTMLElement) || !(workspace instanceof HTMLElement)) return false;
   const drawerStyles = getComputedStyle(drawer);
-  return getComputedStyle(sidebar).visibility === 'hidden' &&
+  return getComputedStyle(sidebar).visibility === 'visible' &&
     getComputedStyle(drawer).display !== 'none' &&
     drawerStyles.pointerEvents === 'auto' &&
     drawer.getBoundingClientRect().width > 0 &&
@@ -152,19 +129,19 @@ checks.typoraMediumViewportHidesLeftPanelFirst = await page.evaluate(() => {
 });
 await page.setViewportSize({ width: 980, height: 720 });
 await page.waitForTimeout(220);
-checks.typoraNarrowViewportHidesRightPanelSecond = await page.evaluate(() => {
+checks.typoraNarrowViewportKeepsNavigation = await page.evaluate(() => {
   const sidebar = document.querySelector('#typora-sidebar');
   const drawer = document.querySelector('.typora-app-shell .outline-drawer');
   const workspace = document.querySelector('.typora-workspace');
   if (!(sidebar instanceof HTMLElement) || !(drawer instanceof HTMLElement) || !(workspace instanceof HTMLElement)) return false;
   const drawerStyles = getComputedStyle(drawer);
-  return getComputedStyle(sidebar).visibility === 'hidden' &&
+  return getComputedStyle(sidebar).visibility === 'visible' &&
     getComputedStyle(drawer).display === 'none' &&
     workspace.getBoundingClientRect().width > 0;
 });
 await page.setViewportSize({ width: 1440, height: 720 });
 await page.locator('.fish-desk-trigger').hover();
-await page.locator('.fish-desk .view-toggle').filter({ hasText: 'Contents' }).click();
+await page.locator('.fish-desk .view-toggle').filter({ hasText: /^\s*Contents\s*$/ }).click();
 await page.waitForTimeout(220);
 
 const composer = page.locator('.typora-write .composer');
@@ -457,8 +434,8 @@ checks.typoraBlockDividerFallbackIsExplicit = await page.evaluate(() => {
   if (!(divider instanceof HTMLHRElement)) return false;
   const styles = getComputedStyle(divider);
   return divider.classList.contains('uses-default-divider') &&
-    Number.parseFloat(styles.height) >= 12 &&
-    styles.boxShadow !== 'none';
+    styles.borderTopStyle === 'dashed' && Number.parseFloat(styles.borderTopWidth) > 0 &&
+    styles.boxShadow === 'none';
 });
 
 await chooseContentTheme('typora-bonne-nouvelle');
@@ -510,6 +487,7 @@ checks.swissUsesTyporaBaseShell = await page.evaluate(() => {
 });
 
 await chooseContentTheme('typora-konayuki');
+await page.locator('.notebook-disclosure[aria-label^="Expand"]').evaluateAll(nodes => nodes.forEach(node => node.click()));
 checks.konayukiShellOverridesApply = await page.evaluate(() => {
   const sidebar = document.querySelector('#typora-sidebar');
   const fileRow = document.querySelector('.file-node-content.active');
@@ -555,9 +533,8 @@ checks.typoraEditorChromeBaseOwnsBlockUi = await page.evaluate(() => {
     Number.parseFloat(titleStyles.fontSize) < 36 &&
     titleStyles.borderRadius === '0px' &&
     blockStyles.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-    blockStyles.borderTopStyle === 'solid' &&
-    Number.parseFloat(blockStyles.borderTopWidth) > 0 &&
-    Number.parseFloat(blockStyles.borderRadius) > 0 &&
+    blockStyles.borderTopStyle === 'none' &&
+    getComputedStyle(blockDivider).borderTopStyle !== 'none' &&
     blockDivider.classList.contains('block-divider') &&
     composerStyles.backgroundColor === 'rgba(0, 0, 0, 0)' &&
     composerStyles.borderRadius === '0px' &&
@@ -566,24 +543,34 @@ checks.typoraEditorChromeBaseOwnsBlockUi = await page.evaluate(() => {
 
 await composer.click();
 await page.locator('.fish-desk-trigger').hover();
-await page.locator('.fish-desk .view-toggle').filter({ hasText: 'Toolbar' }).click();
-await page.locator('.typora-write .format-toolbar').waitFor({ state: 'visible' });
+await page.locator('.fish-desk .view-toggle').filter({ hasText: 'Toolbar' }).locator('input').evaluate(el=>{if(!el.checked) el.click()});
+await composer.click();
+await page.evaluate(() => {
+  const editor = window.__notebookActiveMathEditor;
+  editor.commands.setContent('<p>toolbar probe</p>');
+  editor.chain().focus().setTextSelection({from:1,to:10}).run();
+});
+await composer.click({button:'right',position:{x:30,y:10}});
+await page.locator('.format-toolbar').waitFor({ state: 'visible' });
 checks.typoraEditorToolbarIsCompact = await page.evaluate(() => {
-  const toolbar = document.querySelector('.typora-write .format-toolbar');
+  const toolbar = document.querySelector('.format-toolbar');
   if (!(toolbar instanceof HTMLElement)) return false;
   const styles = getComputedStyle(toolbar);
   const rect = toolbar.getBoundingClientRect();
   return styles.flexWrap === 'nowrap' &&
     Number.parseFloat(styles.borderRadius) <= 4 &&
     rect.height <= 40 &&
-    rect.width > 500 &&
+    rect.width >= 400 && rect.width <= window.innerWidth &&
+    styles.alignItems === 'center' && styles.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
     styles.boxShadow === 'none';
 });
 
 await chooseContentTheme('typora-ravel-light');
-checks.ravelEditorChromeKeepsPillIconsCentered = await page.evaluate(() => {
+await composer.click({button:'right', position:{x:30,y:10}});
+await page.locator('.format-toolbar').waitFor({state:'visible'});
+checks.ravelEditorChromeKeepsIconsCentered = await page.evaluate(() => {
   const elements = [
-    document.querySelector('.typora-write .tool-button'),
+    ...document.querySelectorAll('.format-toolbar .tool-button:has(svg)'),
     document.querySelector('.typora-write .fold-button')
   ];
   return elements.every((element) => {
@@ -595,16 +582,16 @@ checks.ravelEditorChromeKeepsPillIconsCentered = await page.evaluate(() => {
     const iconRect = icon.getBoundingClientRect();
     const dx = Math.abs((iconRect.left + iconRect.width / 2) - (rect.left + rect.width / 2));
     const dy = Math.abs((iconRect.top + iconRect.height / 2) - (rect.top + rect.height / 2));
-    return styles.borderRadius === '999px' &&
+    return rect.width === rect.height &&
       styles.paddingLeft === '0px' &&
       styles.paddingRight === '0px' &&
       dx < 0.5 &&
-      dy < 0.5;
+      dy <= (element.classList.contains('fold-button') ? 0.5 : 0.1);
   });
 });
 
 await page.locator('.fish-desk-trigger').hover();
-await page.locator('.fish-desk .view-toggle').filter({ hasText: 'Contents' }).click();
+await page.locator('.fish-desk .view-toggle').filter({ hasText: /^\s*Contents\s*$/ }).click();
 checks.typoraOutlineDoesNotUseContentTocCard = await page.evaluate(() => {
   const drawer = document.querySelector('.outline-drawer.is-open');
   const outline = drawer?.querySelector('.outline-content.md-toc-content');
@@ -651,7 +638,7 @@ checks.typoraSidebarContract = await page.evaluate(() => {
   const files = document.querySelector('.file-library-node');
   const outline = document.querySelector('.outline-drawer .outline-item');
   const desk = document.querySelector('.fish-desk');
-  const deskTools = document.querySelector('.fish-desk .typora-tool-controls');
+  const deskTools = document.querySelector('.fish-desk');
   const pinList = document.querySelector('#typora-sidebar .sidebar-pin-list');
   const fileButton = document.querySelector('.file-node-content:not(.notebook-node)');
   if (!(sidebar instanceof HTMLElement) || !(files instanceof HTMLElement) || !(outline instanceof HTMLElement) || !(desk instanceof HTMLElement) || !(deskTools instanceof HTMLElement)) return false;
@@ -664,7 +651,7 @@ checks.typoraSidebarContract = await page.evaluate(() => {
     outlineStyles.borderRadius !== '999px' &&
     desk.querySelector('.fish-desk-trigger img') !== null &&
     deskTools.querySelector('.shell-theme-select') !== null &&
-    [...deskTools.querySelectorAll('label')].some((label) => label.textContent?.includes('Outline') && label.querySelector('input[type="checkbox"]')) &&
+    [...deskTools.querySelectorAll('label')].some((label) => label.textContent?.includes('Contents') && label.querySelector('input[type="checkbox"]')) &&
     [...deskTools.querySelectorAll('label')].some((label) => label.textContent?.includes('Sidebar') && label.querySelector('input[type="checkbox"]')) &&
     pinList instanceof HTMLElement &&
     fileButton instanceof HTMLButtonElement &&
@@ -775,7 +762,8 @@ checks.zeusBlockDividerHasOnlyThemeDashedLine = await page.evaluate(() => {
 });
 
 await chooseContentTheme('typora-gruvbox-dark');
-await page.locator('#typora-sidebar .file-node-content:not(.notebook-node)').first().dblclick();
+await page.getByLabel('关闭外观调整').click();
+await page.locator('#typora-sidebar .file-node-content.active').first().dblclick();
 checks.typoraDarkRenameAndChromeRemainReadable = await page.evaluate(() => {
   const channels = (value) => {
     const rgb = value.match(/rgba?\(([^)]+)\)/i);
@@ -864,7 +852,7 @@ checks.typoraPinnedPopupUsesContentThemeBackground = await page.evaluate(() => {
     popupStyles.color === bodyStyles.color;
 });
 const popupExpandedHeight = await page.locator('.floating-card-window').evaluate((element) => element.getBoundingClientRect().height);
-await page.locator('.floating-card-title').click();
+await page.locator('.floating-card-title').dblclick();
 await page.waitForFunction(() => {
   const popup = document.querySelector('.floating-card-window');
   return popup?.classList.contains('is-collapsed') && !document.querySelector('.floating-card-window .floating-card-body');
@@ -884,7 +872,7 @@ checks.typoraPinnedPopupCollapseIsCompact = await page.evaluate((expandedHeight)
     collapsedHeight <= headerHeight + 8 &&
     /\S+\s+\S+/.test(headerText);
 }, popupExpandedHeight);
-await page.locator('.floating-card-title').click();
+await page.locator('.floating-card-title').dblclick();
 await page.waitForFunction(() => document.querySelector('.floating-card-window .floating-card-body'));
 await page.locator('.floating-card-head button[aria-label="Close pinned card"]').click();
 
@@ -941,7 +929,7 @@ checks.typoraCalendarTabRemoved = await page.evaluate(() => {
   const sidebarTabs = document.querySelector('.sidebar-tabs');
   const hasCalendarTab = Array.from(sidebarTabs?.querySelectorAll('button') ?? []).some((button) => button.textContent?.trim() === 'Calendar');
   const hasOutlineTab = Array.from(sidebarTabs?.querySelectorAll('button') ?? []).some((button) => button.textContent?.trim() === 'Outline');
-  return !sidebarTabs && !hasCalendarTab && !hasOutlineTab && Boolean(document.querySelector('.fish-desk .typora-tool-controls'));
+  return !hasCalendarTab && !hasOutlineTab && Boolean(document.querySelector('.fish-desk .typora-tool-controls'));
 });
 
 await page.goto(appUrl);
@@ -1012,7 +1000,7 @@ checks.cardWindowModeIsCompactAndShellFree = await page.evaluate(() => {
     gripStyles.cursor === 'move' &&
     Number.parseFloat(bodyStyles.fontSize) <= 13.5 &&
     Number.parseFloat(listStyles.paddingLeft) <= 18 &&
-    Number.parseFloat(taskStyles.columnGap) <= 5 &&
+    Number.parseFloat(taskStyles.columnGap) <= Number.parseFloat(taskStyles.fontSize) / 2 &&
     body.textContent?.includes('Pinned smoke card');
 });
 

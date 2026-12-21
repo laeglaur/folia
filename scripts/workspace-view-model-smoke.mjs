@@ -27,6 +27,7 @@ await writeFile(join(outDir, 'tsconfig.json'), JSON.stringify({
   include: [
     '../src/workspace-view-model.ts',
     '../src/types.ts',
+    '../src/vite-env.d.ts',
     '../src/app-utils.ts',
     '../src/state.ts',
     '../src/editor.tsx'
@@ -46,13 +47,15 @@ const patchCompiledImports = async (directory) => {
     if (!entry.name.endsWith('.js')) return;
     const source = await readFile(path, 'utf8');
     const patched = source.replace(/from '(\.[^']+)'/g, (match, specifier) =>
-      specifier.endsWith('.js') ? match : `from '${specifier}.js'`
+      specifier === '../theme-demo.md?raw' ? "from '../demo.js'" : specifier.endsWith('.js') ? match : `from '${specifier}.js'`
     );
     if (patched !== source) await writeFile(path, patched);
   }));
 };
 
 await patchCompiledImports(outDir);
+const demo = await readFile(join(repoRoot, 'theme-demo.md'), 'utf8');
+await writeFile(join(outDir, 'demo.js'), 'export default ' + JSON.stringify(demo));
 
 const {
   applyBlockDeleteToViewState,
