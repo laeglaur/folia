@@ -332,7 +332,7 @@
 
 .typora-app-shell .file-node-title,
 .typora-app-shell .file-name,
-.typora-app-shell .outline-label {
+.typora-app-shell .contents-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -350,40 +350,51 @@
   margin-left: 18px;
 }
 
-.typora-app-shell .outline-content {
+.typora-app-shell .contents-tree {
   display: grid;
-  gap: 1px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
 }
 
-.typora-app-shell .outline-item {
+.typora-app-shell .contents-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 6px;
   align-items: center;
   width: 100%;
-  min-height: 27px;
-  padding: 4px 7px 4px calc(7px + ((var(--level, 1) - 1) * 10px));
-  border: 1px solid transparent;
-  border-radius: 3px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 8px 4px calc(3px + min((var(--level, 1) - 1) * 12px, 42%));
+  border: 0;
+  border-radius: 5px;
   background: transparent;
   color: inherit;
   text-align: left;
-  font-size: 12.5px;
-  line-height: 1.28;
+  text-transform: none;
+  font-size: 13px;
+  line-height: 20px;
 }
 
-.typora-app-shell .outline-item:hover,
-.typora-app-shell .outline-item-active,
-.typora-app-shell .outline-item.active {
-  border-color: color-mix(in srgb, var(--typora-shell-divider) 78%, transparent);
+.typora-app-shell .contents-row:hover {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.typora-app-shell .contents-row[aria-current] {
   background: color-mix(in srgb, currentColor 8%, transparent);
-  color: var(--typora-shell-ink);
+  font-weight: 500;
 }
 
-.typora-app-shell .outline-expander {
-  color: color-mix(in srgb, currentColor 76%, transparent);
-  font-size: 0.86em;
-  line-height: 1;
+.typora-app-shell .outline-drawer-head .panel-title { gap: 7px; line-height: 22px; }
+.typora-app-shell .outline-drawer-body { grid-template-columns: minmax(0, 1fr); }
+.typora-app-shell[data-shell="typora-tilted"] .outline-drawer-body {
+  padding: 0;
+  margin: 2px 12px 18px;
 }
+.typora-app-shell[data-shell="typora-tilted"] .outline-drawer-head {
+  padding: 22px 16px 12px;
+}
+.typora-app-shell[data-shell="typora-base"] .outline-drawer-head { padding-inline: 16px; }
 
 .typora-app-shell .typora-desk-tab,
 .typora-app-shell .typora-tool-controls {
@@ -594,7 +605,7 @@
 }
 
 .typora-app-shell .outline-drawer-head {
-  border-bottom-color: var(--typora-shell-divider);
+  border-bottom: 0;
 }
 
 .typora-app-shell .outline-drawer-head .mini-button {
@@ -613,7 +624,7 @@
   background: color-mix(in srgb, currentColor 8%, transparent) !important;
 }
 
-.typora-app-shell .outline-drawer .outline-content.md-toc-content {
+.typora-app-shell .outline-drawer .contents-tree {
   margin: 0;
   padding: 0;
   border: 0;
@@ -768,7 +779,7 @@
 .typora-app-shell[data-shell="typora-garden"] #typora-sidebar .file-node-content,
 .typora-app-shell[data-shell="typora-garden"] #typora-sidebar .notebook-button,
 .typora-app-shell[data-shell="typora-garden"] #typora-sidebar .page-button,
-.typora-app-shell[data-shell="typora-garden"] .outline-drawer .outline-item {
+.typora-app-shell[data-shell="typora-garden"] .outline-drawer .contents-row {
   border-radius: 10px;
 }
 
@@ -917,12 +928,12 @@
 .paper-shell .page-surface { margin-bottom: 0; }
 .paper-shell .outline-drawer-body { overflow: auto; min-height: 0; }
 .paper-shell .outline-drawer-head { border-bottom: 0; padding: 18px 16px 10px; }
-.paper-shell .outline-drawer .outline-content { font-size: 13px; }
+.paper-shell .outline-drawer .contents-tree { font-size: 13px; }
 .paper-shell .sidebar-tabs { display: flex; gap: 6px; padding: 2px 2px 10px; border: 0; background: transparent; }
 .paper-shell .sidebar-tab { width: 32px; height: 30px; border-radius: 7px; display: grid; place-items: center; }
 .paper-shell .sidebar-add-notebook { margin-left: auto; }
 .paper-shell #sidebar-content { padding: 10px 2px; background: transparent; }
-.paper-shell :is(.file-node-content, .notebook-button, .page-button, .outline-item) { border-radius: 7px; }
+.paper-shell :is(.file-node-content, .notebook-button, .page-button, .contents-row) { border-radius: 7px; }
 .paper-shell #typora-sidebar :is(.file-node-content, .notebook-button, .page-button) { min-height: 32px; }
 .typora-app-shell.paper-shell #typora-sidebar .sidebar-pin-card { box-shadow: none; border-color: transparent; background: transparent; padding: 6px 8px; }
 .typora-app-shell.paper-shell #typora-sidebar .sidebar-pin-card + .sidebar-pin-card {
@@ -1048,7 +1059,6 @@
 .paper-shell[data-shell="typora-tilted"] .sidebar-tabs { align-items: center; gap: 3px; }
 .paper-shell[data-shell="typora-tilted"] .sidebar-tab { flex-shrink: 0; width: 27px; }
 .paper-shell[data-shell="typora-tilted"] .sidebar-add-notebook { margin-left: 0; }
-.paper-shell[data-shell="typora-tilted"] .outline-drawer-head { padding-top: 30px; }
 .paper-shell .paper-photo-tape { position: absolute; bottom: -18px; left: -60px; width: 124px; height: 42px; transform: rotate(-8deg); z-index: 2; }
 @media (max-width: 760px) { .paper-shell[data-shell="typora-tilted"] .typora-workspace-frame::before { bottom: -100px; } }
 
@@ -1114,6 +1124,7 @@
 }
 .typora-app-shell.paper-shell[data-shell="typora-collage"] .typora-workspace { padding-top: 12px; }
 .typora-app-shell.paper-shell[data-shell="typora-collage"] .outline-drawer-body { padding-left: 6px; padding-right: 6px; }
+.typora-app-shell.paper-shell[data-shell="typora-collage"] .outline-drawer-head { padding-left: 45px; }
 @media (max-width: 760px) {
   .typora-app-shell.paper-shell .typora-workspace {
     margin: 18px 12px 0;
@@ -1236,25 +1247,7 @@
 
 .paper-shell[data-shell="typora-tilted"] .outline-drawer-head.is-adjustable { cursor: grab; touch-action: none; user-select: none; }
 .paper-shell[data-shell="typora-tilted"] .outline-drawer-head.is-adjustable:active { cursor: grabbing; }
-.paper-shell[data-shell="typora-tilted"] .outline-height-handle { position: absolute; left: 12px; right: 12px; bottom: -6px; height: 14px; cursor: ns-resize; touch-action: none; display: grid; place-items: center; }
-.paper-shell[data-shell="typora-tilted"] .outline-height-handle::after { content: ''; width: 32px; height: 3px; border-radius: 2px; background: var(--muted); opacity: .45; }
-.paper-shell[data-shell="typora-tilted"] .outline-height-handle:hover::after { opacity: 1; }
-.paper-shell[data-shell="typora-tilted"] .outline-layout-reset { margin-left: auto; }
+.paper-shell[data-shell="typora-tilted"] .outline-height-handle { position: absolute; left: 12px; right: 12px; bottom: -8px; height: 18px; cursor: ns-resize; touch-action: none; }
 
 .contents-layout-settings { min-width: 0; margin: 8px 0; padding: 10px; border: 1px solid var(--typora-shell-divider); border-radius: 8px; }
 .contents-layout-settings legend { font-size: 12px; padding: 0 4px; }
-
-/* Keep disclosure triangles and text markers on the same axis in every row. */
-:is(.typora-app-shell .outline-item, .app-shell .outline-entry) .outline-expander {
-  display: grid;
-  place-items: center;
-  justify-self: center;
-  align-self: center;
-  width: 18px;
-  height: 18px;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.typora-app-shell .outline-content { grid-template-columns: minmax(0, 1fr); }
-.typora-app-shell .outline-item { min-width: 0; }
-.typora-app-shell .outline-item .outline-label { text-align: left; text-indent: 0; }

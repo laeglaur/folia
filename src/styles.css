@@ -2860,28 +2860,22 @@ body.notebook-table-column-resizing * {
   background: var(--theme-nav-active-background);
   color: var(--theme-nav-active-ink);
 }
-.outline-entry span:first-child {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.86em;
-}
-.outline-entry.is-collapsible .outline-expander,
-.outline-item.is-collapsible .outline-expander {
-  cursor: default;
-  display: inline-grid;
+.contents-marker {
+  display: grid;
   place-items: center;
+  align-self: center;
   width: 18px;
   height: 18px;
-  border-radius: 999px;
-  color: var(--accent);
+  border-radius: 4px;
+  color: color-mix(in srgb, currentColor 65%, transparent);
+  font: 500 10px/1 system-ui, sans-serif;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
 }
+.contents-marker[aria-expanded] { cursor: pointer; color: inherit; }
+.contents-marker[aria-expanded]:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 
-.outline-entry.is-collapsible .outline-expander:hover,
-.outline-item.is-collapsible .outline-expander:hover {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.outline-entry .outline-label {
+.outline-entry .contents-label {
   min-width: 0;
   display: -webkit-box;
   overflow: hidden;

@@ -682,8 +682,7 @@ body[data-content-theme="typora-everforest-dark"] {
   max-height: calc(100vh - var(--layout-sidebar-max-offset, 36px));
 }
 
-.typora-app-shell.typora-theme[data-content-theme="typora-paperglow"] .outline-drawer,
-.typora-app-shell.typora-theme[data-content-theme="typora-mdmdt-light"] .outline-drawer {
+.typora-app-shell[data-shell="typora-base"]:is([data-content-theme="typora-paperglow"], [data-content-theme="typora-mdmdt-light"]) .outline-drawer {
   height: auto;
   max-height: calc(100vh - var(--layout-sidebar-max-offset, 36px));
 }
@@ -929,4 +928,10 @@ body[data-content-theme="typora-everforest-dark"] {
 ) .typora-block-doc blockquote {
   > p:first-child { margin-top: 0; }
   > p:last-child { margin-bottom: 0; }
+}
+
+
+.typora-app-shell[data-content-theme="typora-zeus"] .contents-label {
+  font-family: var(--font-sans-serif);
+  color: #ccc;
 }

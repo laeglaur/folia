@@ -93,7 +93,7 @@ try {
   if (!checks.currentPageVisible) await page.locator('.notebook-disclosure').first().evaluate(el=>el.click());
   await row('今日记录').waitFor();
   await page.mouse.move(700,300);
-  const labels = await page.locator('.outline-label').allTextContents();
+  const labels = await page.locator('.contents-label').allTextContents();
   console.log('Contents',labels);
   checks.outlineOrder = labels.indexOf('材料') > 0 && labels.indexOf('材料') < labels.indexOf('收尾');
   const x = await page.locator('.page-node-content > span:last-child').evaluateAll(nodes=>nodes.filter(n=>['项目资料','周计划'].includes(n.textContent)).map(n=>n.getBoundingClientRect().left));
@@ -102,10 +102,10 @@ try {
   if (process.env.UX_CAPTURE) {
     for (const [name,q] of [['sidebar','#typora-sidebar'],['contents','.outline-drawer']]) await page.locator(q).screenshot({path:process.env.UX_CAPTURE+'-'+name+'.png'});
   }
-  const heading = page.locator('.md-toc-item').filter({has:page.getByText('准备',{exact:true})});
-  await heading.locator('.outline-expander').click();
-  checks.collapseScope = !await page.locator('.outline-label').filter({hasText:'材料'}).count() && await page.locator('.outline-label').filter({hasText:'收尾'}).isVisible();
-  await heading.locator('.outline-expander').click();
+  const heading = page.locator('.contents-row').filter({has:page.getByText('准备',{exact:true})});
+  await heading.locator('.contents-marker').click();
+  checks.collapseScope = !await page.locator('.contents-label').filter({hasText:'材料'}).count() && await page.locator('.contents-label').filter({hasText:'收尾'}).isVisible();
+  await heading.locator('.contents-marker').click();
   await row('周计划').click({button:'right'});
   checks.contextNoJump = await title()==='今日记录';
   await type('Escape');

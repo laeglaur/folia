@@ -92,8 +92,8 @@ await page.locator('.notebook-disclosure[aria-label^="Expand"]').evaluateAll(els
 const pageTreeText = (await page.locator('.page-row-shell, .file-node-row-shell').allTextContents()).join(' ');
 const pageText = await page.locator('.page-surface').innerText();
 const pageHtml = await page.locator('.page-surface').evaluate((node) => node.innerHTML);
-const outlineText = await page.locator('.outline-drawer .md-toc-content').innerText();
-const outlineSnapshot = await page.locator('.outline-drawer .md-toc-item').evaluateAll((entries) => entries.map((entry) => ({
+const outlineText = await page.locator('.outline-drawer .contents-tree').innerText();
+const outlineSnapshot = await page.locator('.outline-drawer .contents-row').evaluateAll((entries) => entries.map((entry) => ({
   className: entry.className,
   level: (entry instanceof HTMLElement ? entry.style.getPropertyValue('--level') : '').trim(),
   text: entry.textContent ?? ''

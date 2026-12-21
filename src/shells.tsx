@@ -945,9 +945,7 @@ function CollapsibleOutline({
     const hasChildren = (entries[index + 1]?.level ?? 0) > entry.level;
     const isCollapsed = hasChildren && collapsed.has(entry.id);
     if (isCollapsed) hiddenBelowLevel = entry.level;
-    const className = variant === 'typora'
-      ? `outline-item md-toc-item outline-kind-${entry.kind} ${entry.id === currentId ? 'outline-item-active active' : ''} ${hasChildren ? 'is-collapsible' : ''} ${isCollapsed ? 'is-collapsed' : ''}`
-      : `outline-entry md-toc-item outline-kind-${entry.kind} ${hasChildren ? 'is-collapsible' : ''} ${isCollapsed ? 'is-collapsed' : ''}`;
+    const className = `contents-row outline-kind-${entry.kind} ${variant === 'native' ? 'outline-entry' : ''}`;
     const marker = entry.kind === 'page' ? 'P' : entry.kind === 'block' ? 'B' : entry.kind === 'heading' ? `H${Math.max(1, entry.level - 1)}` : '•';
     return (
       <button
@@ -960,7 +958,8 @@ function CollapsibleOutline({
         type="button"
       >
         <span
-          className="outline-expander"
+          className="contents-marker"
+          aria-expanded={hasChildren ? !isCollapsed : undefined}
           aria-label={hasChildren ? (isCollapsed ? 'Expand contents entry' : 'Collapse contents entry') : undefined}
           aria-hidden={hasChildren ? undefined : 'true'}
           role={hasChildren ? 'button' : undefined}
@@ -978,18 +977,16 @@ function CollapsibleOutline({
             toggleEntry(entry.id);
           }}
         >
-          {hasChildren ? (isCollapsed ? '▸' : '▾') : marker}
+          {hasChildren ? (isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />) : marker}
         </span>
-        <span className="outline-label">{entry.text}</span>
+        <span className="contents-label">{entry.text}</span>
       </button>
     );
   });
 
-  const wrapperProps = variant === 'typora'
-    ? { id: 'outline-content', className: 'outline-content typora-toc md-toc md-toc-content' }
-    : { className: 'outline-list typora-toc md-toc md-toc-content' };
-
-  return <div {...wrapperProps}>{rows}</div>;
+  // Imported Markdown themes style .md-toc and .outline-* as document content.
+  // Keep the navigation tree independent of those selectors.
+  return <div className={variant === 'typora' ? 'contents-tree' : 'outline-list'}>{rows}</div>;
 }
 
 export function OutlineDrawer({
@@ -1002,7 +999,6 @@ export function OutlineDrawer({
   headerContent,
   layout,
   onLayoutChange,
-  onLayoutReset,
   onClose
 }: {
   open: boolean;
@@ -1013,7 +1009,6 @@ export function OutlineDrawer({
   showClose?: boolean;
   headerContent?: ReactNode;
   layout?: { offsetY: number; height: number };
-  onLayoutReset?: () => void;
   onLayoutChange?: (layout: { offsetY: number; height: number }) => void;
   onClose: () => void;
 }) {
@@ -1058,7 +1053,6 @@ export function OutlineDrawer({
       {headerContent}
       <header className={`outline-drawer-head ${layout ? 'is-adjustable' : ''}`} onPointerDown={event => start(event, 'move')} {...pointerHandlers} title={layout ? '拖动调整 Contents 上下位置' : undefined}>
         <div className="panel-title"><PanelRight size={16} /> {heading}</div>
-        {layout ? <button className="mini-button outline-layout-reset" type="button" onClick={onLayoutReset} aria-label="Reset contents layout" title="恢复 Contents 默认布局">↺</button> : null}
         {showClose ? <button className="mini-button" type="button" onClick={onClose} aria-label="Close contents">×</button> : null}
       </header>
       <div className="outline-drawer-body">
@@ -1762,7 +1756,6 @@ export function TyporaShell({
       {shell === 'typora-collage' && paper.settings.leaves && outlineOpen ? <PaperLeaves /> : null}
       <OutlineDrawer
         layout={shell === 'typora-tilted' ? { offsetY: paper.settings.outlineOffsetY, height: paper.settings.outlineHeight } : undefined}
-        onLayoutReset={() => paper.update({ outlineOffsetY: 0, outlineHeight: 0, outlineWidth: 0 })}
         onLayoutChange={layout => paper.update({ outlineOffsetY: layout.offsetY, outlineHeight: layout.height })}
         heading="Contents"
         showClose={false}

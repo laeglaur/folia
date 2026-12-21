@@ -11,6 +11,7 @@
     "test:editing-polish": "node scripts/editing-polish-smoke.mjs",
     "test:calendar-actions": "node scripts/calendar-page-actions-smoke.mjs",
     "test:terminal": "node scripts/terminal-paste-smoke.mjs",
+    "test:contents-themes": "node scripts/contents-themes-smoke.mjs",
     "test:contents-layout": "node scripts/contents-layout-smoke.mjs",
     "test:issues-three": "node scripts/issues-three-smoke.mjs",
     "test:issues": "node scripts/issues-regression.mjs",

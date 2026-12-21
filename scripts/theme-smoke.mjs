@@ -594,7 +594,7 @@ await page.locator('.fish-desk-trigger').hover();
 await page.locator('.fish-desk .view-toggle').filter({ hasText: /^\s*Contents\s*$/ }).click();
 checks.typoraOutlineDoesNotUseContentTocCard = await page.evaluate(() => {
   const drawer = document.querySelector('.outline-drawer.is-open');
-  const outline = drawer?.querySelector('.outline-content.md-toc-content');
+  const outline = drawer?.querySelector('.contents-tree');
   if (!(drawer instanceof HTMLElement) || !(outline instanceof HTMLElement)) return false;
   const styles = getComputedStyle(outline);
   return styles.backgroundColor === 'rgba(0, 0, 0, 0)' &&
@@ -605,9 +605,9 @@ checks.typoraOutlineDoesNotUseContentTocCard = await page.evaluate(() => {
 });
 
 checks.typoraOutlineKeepsTypeLabels = await page.evaluate(() => {
-  const firstItem = document.querySelector('.outline-drawer .outline-item');
-  const expander = firstItem?.querySelector('.outline-expander');
-  const label = firstItem?.querySelector('.outline-label');
+  const firstItem = document.querySelector('.outline-drawer .contents-row');
+  const expander = firstItem?.querySelector('.contents-marker');
+  const label = firstItem?.querySelector('.contents-label');
   if (!(firstItem instanceof HTMLElement) || !(expander instanceof HTMLElement) || !(label instanceof HTMLElement)) return false;
   return expander.textContent?.trim().length > 0 &&
     label.textContent?.trim().length > 0 &&
@@ -625,7 +625,7 @@ checks.typoraOutlineOpensFromFishDesk = await page.evaluate(() => {
 await chooseContentTheme('typora-zeus');
 checks.zeusShellUsesThemeSidebarBackground = await page.evaluate(() => {
   const sidebar = document.querySelector('#typora-sidebar');
-  const label = document.querySelector('.outline-drawer .outline-label');
+  const label = document.querySelector('.outline-drawer .contents-label');
   if (!(sidebar instanceof HTMLElement) || !(label instanceof HTMLElement)) return false;
   const sidebarStyles = getComputedStyle(sidebar);
   const labelStyles = getComputedStyle(label);
@@ -636,7 +636,7 @@ checks.zeusShellUsesThemeSidebarBackground = await page.evaluate(() => {
 checks.typoraSidebarContract = await page.evaluate(() => {
   const sidebar = document.querySelector('#typora-sidebar');
   const files = document.querySelector('.file-library-node');
-  const outline = document.querySelector('.outline-drawer .outline-item');
+  const outline = document.querySelector('.outline-drawer .contents-row');
   const desk = document.querySelector('.fish-desk');
   const deskTools = document.querySelector('.fish-desk');
   const pinList = document.querySelector('#typora-sidebar .sidebar-pin-list');
