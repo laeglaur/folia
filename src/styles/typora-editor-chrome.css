@@ -215,7 +215,7 @@
 .typora-app-shell .block {
   --block-timeline-accent: var(--accent, var(--theme-accent, var(--text-color, var(--typora-shell-ink))));
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   gap: 8px;
   padding: 10px 8px;
   border: var(--composer-card-border, var(--block-surface-border, var(--typora-editor-block-border)));
@@ -1305,3 +1305,84 @@ body[data-shell^="typora-"] :is(.primary-button, .temporary-markdown-save) {
 
 /* Metadata spacing belongs to the shared row, not the date button. */
 .typora-app-shell .block-meta-actions .block-created-at { margin: 0; min-height: 20px; line-height: 20px; }
+
+/* Align markers with the first line even when the item wraps or owns another list. */
+:is(.composer,.block-content,.typora-block-doc) ul[data-type="taskList"] {
+  padding-inline-start: 1.15em !important;
+}
+:is(.composer,.block-content,.typora-block-doc) li[data-checked] {
+  align-items: start !important;
+}
+:is(.composer,.block-content,.typora-block-doc) li[data-checked] > label {
+  display: grid !important;
+  place-items: center;
+  align-self: start !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  height: 1lh;
+  font: inherit !important;
+}
+:is(.composer,.block-content,.typora-block-doc) li[data-checked] > label input[type="checkbox"] {
+  position: absolute !important;
+  inset: 50% auto auto 50% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+}
+:is(.composer,.block-content,.typora-block-doc) li[data-checked] > label { position: relative; min-width: 1.15em; }
+:is(.composer,.block-content,.typora-block-doc) li[data-checked] > div,
+:is(.composer,.block-content,.typora-block-doc) li[data-checked] > div > p:first-child,
+:is(.composer,.block-content,.typora-block-doc) li:has(> ul, > ol) > p:first-child {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+  line-height: inherit !important;
+}
+:is(.composer,.block-content,.typora-block-doc) li:has(> ul, > ol, > div > ul, > div > ol) {
+  position: relative;
+  list-style: none;
+}
+:is(.composer,.block-content,.typora-block-doc) ol > li:has(> ul, > ol) { list-style: inherit; }
+:is(.composer,.block-content,.typora-block-doc) li:has(> ul, > ol, > div > ul, > div > ol)::before {
+  content: "" !important;
+  position: absolute;
+  font: inherit !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: block !important;
+  left: -.93em !important;
+  top: .5lh !important;
+  translate: 0 -50%;
+  width: .56em;
+  height: .56em;
+  background: currentColor;
+  clip-path: polygon(12% 10%, 27% 0, 80% 50%, 27% 100%, 12% 90%, 53% 50%);
+  opacity: .72;
+  cursor: pointer;
+}
+:is(.composer,.block-content,.typora-block-doc) ol > li:has(> ul, > ol)::before { left: -2.1em !important; }
+.typora-theme[data-content-theme="typora-gruvbox-dark"] .typora-write .typora-block-doc blockquote {
+  padding-block: .62em !important;
+  font-size: .94em;
+}
+.typora-theme[data-content-theme="typora-gruvbox-dark"] .typora-write .typora-block-doc blockquote > p { font-size: inherit; }
+.typora-app-shell .block-rail::before { display: none; }
+.typora-app-shell .typora-write .block:not(:hover,:focus-within,.is-collapsed) .block-rail .fold-button { opacity: .32; }
+.typora-theme[data-content-theme="typora-gruvbox-dark"] .typora-write .task-list-item input[type="checkbox"]::before {
+  margin: 0;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  line-height: 1;
+  white-space: pre;
+}
+/* Keep the entire gutter clickable, including the hollow center of the chevron. */
+:is(.composer,.block-content,.typora-block-doc) li:has(> ul, > ol, > div > ul, > div > ol)::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto -1.15em;
+  width: 1.15em;
+  height: 1lh;
+  cursor: pointer;
+}
+:is(.composer,.block-content,.typora-block-doc) ol > li:has(> ul, > ol)::after { left: -2.4em; }

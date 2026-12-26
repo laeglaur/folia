@@ -1251,3 +1251,22 @@
 
 .contents-layout-settings { min-width: 0; margin: 8px 0; padding: 10px; border: 1px solid var(--typora-shell-divider); border-radius: 8px; }
 .contents-layout-settings legend { font-size: 12px; padding: 0 4px; }
+
+.paper-shell[data-shell="typora-tilted"]::before,
+.paper-shell[data-shell="typora-tilted"] .paper-scenery {
+  object-position: 85% center;
+  background-position: 85% center;
+  transform: translate(var(--desk-pan-x), var(--desk-pan-y)) scale(var(--desk-zoom));
+}
+.paper-shell[data-shell="typora-tilted"] #typora-sidebar::before { opacity: var(--left-opacity); }
+.paper-shell[data-shell="typora-tilted"] .typora-workspace-frame::before { opacity: var(--page-opacity); }
+.paper-shell[data-shell="typora-tilted"] .outline-drawer::before { opacity: var(--right-opacity); }
+.paper-shell[data-shell="typora-tilted"] .paper-desk-note {
+  top: 7vh;
+  right: 2vw;
+  width: max-content;
+  padding: 0;
+  color: #fff9dc;
+  letter-spacing: .03em;
+  text-shadow: 0 1px 4px #241f15, 0 0 8px #241f15;
+}

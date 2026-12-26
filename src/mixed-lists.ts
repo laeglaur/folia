@@ -26,7 +26,7 @@ export function setMixedListType(editor: Editor, kind: ListKind): boolean {
     else if (offset < to || (from === to && offset <= from && from < end)) {
       if (!selected.length) selectedStart = offset;
       const type = state.schema.nodes[kind === 'taskList' ? 'taskItem' : 'listItem'];
-      selected.push(type.create({ ...item.attrs, checked: item.attrs.checked ?? false }, item.content, item.marks));
+      selected.push(type.create({ ...item.attrs, class: null, checked: item.attrs.checked ?? false }, item.content, item.marks));
     } else after.push(item);
     offset = end;
   });

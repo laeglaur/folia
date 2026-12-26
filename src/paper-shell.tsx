@@ -3,7 +3,9 @@ import { importAttachmentFile } from './editor';
 import { isTauri } from '@tauri-apps/api/core';
 
 const decorationLayout = { leafX: -48, leafY: 93, leafSize: 50, leafRotation: -8, captionX: -35, captionY: 39, captionWidth: 48, captionSize: 13 };
+const deskLayout = { zoom: 1, panX: 0, panY: 0, leftOpacity: 1, pageOpacity: 1, rightOpacity: 1 };
 const defaults = {
+  ...deskLayout,
   outlineOffsetY: 0, outlineHeight: 0, outlineWidth: 0,
   footerScale: 1, captionScale: 1, captionIncludesSignature: false, footerX: 0, footerY: 0, footerRotation: 0, captionX: 0, captionY: 0, captionRotation: 0,
   brandText: 'folia', customDesk: false, background: '#e5e3da', image: '', opacity: 0.65, paper: '#faf7ef', autoPaper: true,
@@ -14,7 +16,13 @@ type Settings = typeof defaults;
 function load(shell: string): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(`folia.paperShell.${shell}`) || '{}');
-    if (shell === 'typora-tilted' && !saved.captionIncludesSignature) { saved.cardText = `${typeof saved.cardText === 'string' ? saved.cardText : defaults.cardText}\n\n— folia`; saved.captionIncludesSignature = true; }
+    if (shell === 'typora-tilted') {
+      if (saved.cardText === undefined || saved.cardText === defaults.cardText || saved.cardText === defaults.cardText + '\n\n— folia') {
+        saved.cardText = '- 纳尼锅嘞？？';
+      }
+      if (saved.footerText === undefined || saved.footerText === defaults.footerText) saved.footerText = 'Hi~ o(*￣▽￣*)ブ 老婆~';
+      saved.captionIncludesSignature = true;
+    }
     if (typeof saved.autoPaper !== 'boolean') saved.autoPaper = !saved.paper || saved.paper === defaults.paper;
     return Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key,
       typeof saved[key] === typeof value ? saved[key] : value])) as Settings;
@@ -49,6 +57,8 @@ export function usePaperShell(shell: string) {
   });
   const style = {
     ...(shell === 'typora-tilted' && settings.outlineWidth > 0 ? { '--typora-shell-outline-width': `clamp(160px, ${settings.outlineWidth}px, 28vw)` } : {}),
+    '--desk-zoom': settings.zoom, '--desk-pan-x': `${settings.panX}%`, '--desk-pan-y': `${settings.panY}%`,
+    '--left-opacity': settings.leftOpacity, '--page-opacity': settings.pageOpacity, '--right-opacity': settings.rightOpacity,
     '--paper-desk': settings.background, '--paper-image': backgroundImage(settings.image),
     '--paper-image-opacity': settings.opacity,
     '--paper-color': settings.autoPaper ? 'color-mix(in srgb, var(--typora-shell-panel) 94%, var(--typora-shell-bg) 6%)' : settings.paper,
@@ -114,10 +124,15 @@ export function PaperSettings({ shell, settings, update }: { shell: string; sett
     <label>纸色跟随正文主题<input type="checkbox" checked={settings.autoPaper} onChange={e => update({ autoPaper: e.target.checked })} /></label>
     {([['background', '桌面颜色'], ['paper', '纸张颜色']] as const).map(([key, label]) =>
       <label key={key}>{label}<input type="color" value={settings[key]} onChange={e => update({ [key]: e.target.value, ...(key === 'paper' ? { autoPaper: false } : {}) })} /></label>)}
-    {([['image', '桌面背景图片'], ['footerImage', '左下背景图片'], ['cardImage', '右侧挂画图片'], ['cardText', '右栏下方文字'], ['rightText', '左栏顶部文字']] as const).filter(([key]) => collage ? key !== 'cardText' && key !== 'rightText' : key !== 'cardImage').map(([key, label]) =>
+    {([['image', '桌面背景图片'], ['footerImage', '左下背景图片'], ['cardImage', '右侧挂画图片'], ['cardText', '背景题字'], ['rightText', '左栏顶部文字']] as const).filter(([key]) => collage ? key !== 'cardText' && key !== 'rightText' : key !== 'cardImage').map(([key, label]) =>
       key.includes('Image') || key === 'image' ? <AppearanceImage key={key} label={label} value={settings[key]} onChange={value => update({ [key]: value })} /> : <label key={key}>{label}<input value={settings[key]} onChange={e => update({ [key]: e.target.value })} /></label>)}
     {([['opacity', '背景透明度', 0, 1, 0.05], ['shadow', '阴影强度', 0, 0.4, 0.02], ['leftAngle', '左框上沿倾斜', -4, 4, 0.1], ['pageAngle', '正文外框角度', -3, 3, 0.1], ['rightAngle', '右框上沿倾斜', -5, 5, 0.1]] as const).filter(([key]) => !collage || (key !== 'leftAngle' && key !== 'rightAngle')).map(([key, label, min, max, step]) =>
       <label key={key}>{label} · {settings[key]}<input type="range" min={min} max={max} step={step} value={settings[key]} onChange={e => update({ [key]: Number(e.target.value) })} /></label>)}
+    {!collage && <fieldset className="contents-layout-settings"><legend>背景与纸张</legend>
+      {([['zoom', '背景缩放', 0.5, 2, 0.05], ['panX', '背景左右位置', -60, 60, 1], ['panY', '背景上下位置', -60, 60, 1],
+        ['leftOpacity', '左栏不透明度', 0, 1, 0.05], ['pageOpacity', '正文不透明度', 0, 1, 0.05], ['rightOpacity', '右栏不透明度', 0, 1, 0.05]] as const).map(([key, label, min, max, step]) =>
+          <label key={key}>{label} · {Math.round(settings[key] * (step === 1 ? 1 : 100))}%<input aria-label={label} type="range" min={min} max={max} step={step} value={settings[key]} onChange={e => update({ [key]: Number(e.target.value) })} /></label>)}
+    </fieldset>}
     {!collage && <fieldset className="contents-layout-settings"><legend>Contents 位置与尺寸</legend>
       <label>Contents 宽度 · {settings.outlineWidth || (bounds.width ? `自动 (${bounds.width}px)` : '自动')}<input aria-label="Contents 宽度" type="range" min="160" max="400" step="10" value={settings.outlineWidth || bounds.width || 240} onChange={e => update({ outlineWidth: Number(e.target.value) })} /></label>
       <label>Contents 高度 · {settings.outlineHeight || (bounds.height ? `自动 (${bounds.height}px)` : '自动')}<input aria-label="Contents 高度" type="range" min="120" max="600" step="10" value={settings.outlineHeight || bounds.height || 300} onChange={e => update({ outlineHeight: Number(e.target.value) })} /></label>
@@ -127,7 +142,7 @@ export function PaperSettings({ shell, settings, update }: { shell: string; sett
     </fieldset>}
     {collage && <label>树叶装饰<input type="checkbox" checked={settings.leaves} onChange={e => update({ leaves: e.target.checked })} /></label>}
     <p>{collage ? '双击文字可编辑；左下文字和右侧题字还可拖动、旋转，顶部品牌位置固定。' : '左栏顶部文字、左下文字和背景题字均可双击修改。'}</p>
-    <button type="button" onClick={() => update({ outlineOffsetY: 0, outlineHeight: 0, outlineWidth: 0, background: defaults.background, image: '', opacity: defaults.opacity, paper: defaults.paper, autoPaper: true, footerImage: '', leaves: true, shadow: defaults.shadow, ...(collage ? { cardImage: '', pageAngle: defaults.pageAngle } : { leftAngle: defaults.leftAngle, pageAngle: defaults.pageAngle, rightAngle: defaults.rightAngle }) })}>恢复默认外观</button>
+    <button type="button" onClick={() => update({ ...deskLayout, outlineOffsetY: 0, outlineHeight: 0, outlineWidth: 0, background: defaults.background, image: '', opacity: defaults.opacity, paper: defaults.paper, autoPaper: true, footerImage: '', leaves: true, shadow: defaults.shadow, ...(collage ? { cardImage: '', pageAngle: defaults.pageAngle } : { leftAngle: defaults.leftAngle, pageAngle: defaults.pageAngle, rightAngle: defaults.rightAngle }) })}>恢复默认外观</button>
   </div></details>;
 }
 export function GardenAppearance({ settings, update }: { settings: Settings; update: (patch: Partial<Settings>) => void }) {
@@ -165,7 +180,7 @@ export function PaperSprite({ name, className = '' }: { name: keyof typeof sprit
 }
 export function PaperBackdrop({ collage, custom }: { collage: boolean; custom: boolean }) {
   if (custom) return null;
-  if (!collage) return <img className="paper-scenery" src="/app-assets/paper/background2.png" alt="" aria-hidden="true" />;
+  if (!collage) return <img className="paper-scenery" src="/app-assets/paper/tilted-background.jpg" alt="" aria-hidden="true" />;
   return <svg className="paper-fabric" aria-hidden="true" width="100%" height="100%">
     <defs><pattern id="paper-linen-tile" width="460" height="460" patternUnits="userSpaceOnUse"><svg width="460" height="460" viewBox="12 12 586 586" overflow="hidden"><image href="/app-assets/paper/bg.png" width="610" height="610" /></svg></pattern></defs>
     <rect width="100%" height="100%" fill="url(#paper-linen-tile)" />

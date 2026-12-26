@@ -2045,6 +2045,7 @@ export function App() {
     if (command === 'table') {
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     }
+    if (command === 'tableRowBefore') editor.chain().focus().addRowBefore().run();
     if (command === 'tableRowAfter') editor.chain().focus().addRowAfter().run();
     if (command === 'tableColumnAfter') editor.chain().focus().addColumnAfter().run();
     if (command === 'tableDeleteRow') editor.chain().focus().deleteRow().run();
@@ -3871,12 +3872,22 @@ export function App() {
     }
   };
 
+  const openPortableWindow = async (id: string, card: boolean) => {
+    try {
+      await invoke('open_portable_window', { id, card, round: roundPinnedCards, glow: glowPinnedCards });
+    } catch (error) {
+      console.warn('Could not create portable window', error);
+      setImportNotice({ kind: 'warning', message: `无法打开窗口：${String(error)}` });
+    }
+  };
+
   const openPinnedWindow = async (blockId: string) => {
     if (!isTauri()) {
       setState((current) => applyOpenCardBlockToViewState(current, blockId));
       return;
     }
 
+    if (portableWebviewDirectory()) return openPortableWindow(blockId, true);
     const label = `card_${blockId.replace(/[^a-zA-Z0-9_:-]/g, '_')}`;
     const existing = await WebviewWindow.getByLabel(label);
     if (existing) {
@@ -3888,7 +3899,6 @@ export function App() {
     cardParams.set('glowPinnedCards', glowPinnedCards ? '1' : '0');
     const cardWindow = new WebviewWindow(label, {
       url: `index.html?${cardParams.toString()}`,
-      dataDirectory: portableWebviewDirectory(),
       dragDropEnabled: false,
       title: 'Notebook card',
       width: 340,
@@ -3927,6 +3937,7 @@ export function App() {
       window.open(`${window.location.pathname}?${params.toString()}`, '_blank');
       return;
     }
+    if (portableWebviewDirectory()) return openPortableWindow(pageId, false);
     const label = `page_${pageId.replace(/[^a-zA-Z0-9_:-]/g, '_')}`;
     const existing = await WebviewWindow.getByLabel(label);
     if (existing) {
@@ -3936,7 +3947,6 @@ export function App() {
     const params = new URLSearchParams({ page: pageId });
     const pageWindow = new WebviewWindow(label, {
       url: `index.html?${params.toString()}`,
-      dataDirectory: portableWebviewDirectory(),
       dragDropEnabled: false,
       title: targetPage.title || 'Folia page',
       width: 980,

@@ -343,9 +343,9 @@ checks.inlineMathInputRule = inputRulesHtml.includes('data-type="inline-math"') 
 checks.quoteInputRule = inputRulesHtml.includes('<blockquote') && inputRulesHtml.includes('quoted');
 checks.tableInputRule = inputRulesHtml.includes('<table');
 checks.tableControlsAppearInTable = await page.locator('.table-controls').evaluate((controls) => {
-  const requiredTitles = ['Add row', 'Add column', 'Delete selected row', 'Delete selected column', 'Delete table'];
+  const requiredTitles = ['Add row above', 'Add row below', 'Add column', 'Delete selected row', 'Delete selected column', 'Delete table'];
   const text = controls.textContent ?? '';
-  return requiredTitles.every((title) => controls.querySelector(`button[title="${title}"]`)) &&
+  return requiredTitles.every((title) => controls.querySelector(`button[title^="${title}"]`)) &&
     text.includes('- row') &&
     text.includes('- col') &&
     text.includes('del');
@@ -521,7 +521,7 @@ await collapseComposer.evaluate((element) => {
 });
 const parentListItemBox = await collapseComposer.locator('li:has(ul), li:has(ol)').first().boundingBox();
 if (parentListItemBox) {
-  await page.mouse.click(parentListItemBox.x + 8, parentListItemBox.y + 8);
+  await page.mouse.click(parentListItemBox.x - 10, parentListItemBox.y + 12);
 }
 const collapsedHtml = await collapseComposer.evaluate((node) => node.innerHTML);
 checks.persistedListCollapse = collapsedHtml.includes('data-list-collapsed="true"');

@@ -3550,6 +3550,52 @@ fn read_terminal_clipboard_sync() -> Result<TerminalClipboard, String> {
     { Err("Native terminal clipboard is unavailable on this platform".into()) }
 }
 
+// Build portable child windows with the main WebView2 profile and options.
+// The async command keeps window creation off the Windows message loop.
+#[tauri::command]
+async fn open_portable_window(
+    app: AppHandle,
+    id: String,
+    card: bool,
+    round: bool,
+    glow: bool,
+) -> Result<(), String> {
+    let kind = if card { "card" } else { "page" };
+    let safe_id: String = id.chars().map(|c| {
+        if c.is_ascii_alphanumeric() || "_:-".contains(c) { c } else { '_' }
+    }).collect();
+    let label = format!("{kind}_{safe_id}");
+    if let Some(window) = app.get_webview_window(&label) {
+        window.unminimize().map_err(|e| e.to_string())?;
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    let mut url = tauri::Url::parse("https://folia.local/index.html").map_err(|e| e.to_string())?;
+    url.query_pairs_mut().append_pair(kind, &id);
+    if card {
+        url.query_pairs_mut()
+            .append_pair("roundPinnedCards", if round { "1" } else { "0" })
+            .append_pair("glowPinnedCards", if glow { "1" } else { "0" });
+    }
+    let path = format!("index.html?{}", url.query().unwrap_or(""));
+    let builder = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(path.into()))
+        .disable_drag_drop_handler().focused(true).resizable(true);
+    #[cfg(target_os = "windows")]
+    let builder = {
+        let mut builder = builder.data_directory(portable_data_dir()?.join("webview"));
+        if let Some(args) = app.config().app.windows.first().and_then(|w| w.additional_browser_args.as_deref()) {
+            builder = builder.additional_browser_args(args);
+        }
+        builder
+    };
+    let builder = if card {
+        builder.title("Notebook card").inner_size(340.0, 220.0).min_inner_size(240.0, 140.0)
+            .decorations(false).shadow(false).always_on_top(true).skip_taskbar(true)
+    } else {
+        builder.title("Folia page").inner_size(980.0, 760.0).min_inner_size(720.0, 520.0).center()
+    };
+    builder.build().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn portable_storage_root() -> Result<Option<String>, String> {
     #[cfg(target_os = "windows")]
@@ -3578,6 +3624,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             backups::archive_library, backups::library_backups,
             portable_storage_root,
+            open_portable_window,
             read_terminal_clipboard,
             load_normalized_state,
             current_input_source,

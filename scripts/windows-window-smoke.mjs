@@ -9,16 +9,6 @@ try {
   const context = browser.contexts()[0];
   const page = context.pages()[0];
   page.setDefaultTimeout(20000);
-  // Match the test-only main WebView environment when the UI creates child windows.
-  await page.evaluate(() => {
-    const original = window.__TAURI_INTERNALS__.invoke;
-    window.__TAURI_INTERNALS__.invoke = (command, args, options) => {
-      if (command === 'plugin:webview|create_webview_window') {
-        args.options.additionalBrowserArgs = '--remote-debugging-port=9222';
-      }
-      return original(command, args, options);
-    };
-  });
   page.on('console', message => console.log('App:', message.text()));
   page.on('pageerror', error => console.log('App error:', error.message));
   await page.locator('.composer-card [contenteditable=true]').waitFor();
@@ -33,7 +23,11 @@ try {
   // Wait for the card to be rendered before asking the app to create its window.
   const sidebarCard = page.locator('.sidebar-pin-card').filter({hasText:'Portable window content'}).first();
   await sidebarCard.waitFor({ state: 'visible', timeout: 20000 });
+  await page.evaluate(() => document.addEventListener('click', event => console.log('Clicked', event.target.closest('button')?.className), true));
   await sidebarCard.click();
+  await page.waitForTimeout(1500);
+  console.log('Native windows', await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('plugin:window|get_all_windows')));
+
   async function checkWindow(kind) {
     for (let n = 0; n < 90; n++) {
       const result = await page.evaluate(k => localStorage.getItem('smoke-' + k), kind);

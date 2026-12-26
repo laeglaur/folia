@@ -1742,7 +1742,7 @@ export function TyporaShell({
         </div>
         {isPaperTypora ? (
           <>
-            <PaperCard settings={paper.settings} onImageChange={() => paper.chooseImage('footerImage')} footerLayout={{ x: paper.settings.footerX, y: paper.settings.footerY, rotation: paper.settings.footerRotation, scale: paper.settings.footerScale }} onFooterLayoutChange={layout => paper.update({ footerX: layout.x, footerY: layout.y, footerRotation: layout.rotation, footerScale: layout.scale ?? 1 })} onFooterChange={footerText => paper.update({ footerText })} />
+            <PaperCard settings={shell === 'typora-tilted' && !paper.settings.footerImage ? { ...paper.settings, footerImage: '/app-assets/paper/tilted-footer.jpg' } : paper.settings} onImageChange={() => paper.chooseImage('footerImage')} footerLayout={{ x: paper.settings.footerX, y: paper.settings.footerY, rotation: paper.settings.footerRotation, scale: paper.settings.footerScale }} onFooterLayoutChange={layout => paper.update({ footerX: layout.x, footerY: layout.y, footerRotation: layout.rotation, footerScale: layout.scale ?? 1 })} onFooterChange={footerText => paper.update({ footerText })} />
           </>
         ) : null}
       </aside>

@@ -14,7 +14,7 @@ try {
   await page.locator('.composer').last().click();
   await page.waitForFunction(() => window.__notebookActiveMathEditor);
   check('Default notebook has a name', await page.getByRole('button', { name: 'Notebook', exact: true }).count());
-  check('Default content theme is Swiss', await page.evaluate(() => document.documentElement.dataset.contentTheme === 'typora-swiss'));
+  check('Default content theme is Gruvbox Dark', await page.evaluate(() => document.documentElement.dataset.contentTheme === 'typora-gruvbox-dark'));
   const setContent = async (content, selection) => {
     await page.evaluate(({ content, selection }) => {
       const editor = window.__notebookActiveMathEditor;
@@ -68,7 +68,7 @@ try {
   await page.getByLabel('Open Desk controls').hover();
   await page.getByRole('button', {name:'外观调整', exact:true}).click();
   await page.getByLabel('Content theme', {exact:true}).selectOption('typora-folio');
-  check('Appearance theme can change', await page.evaluate(() => document.documentElement.dataset.contentTheme !== 'typora-swiss'));
+  check('Appearance theme can change', await page.evaluate(() => document.documentElement.dataset.contentTheme === 'typora-folio'));
   await page.getByLabel('关闭外观调整').click();
   check('Appearance dialog closes', await page.getByRole('dialog', {name:'外观调整'}).count() === 0);
   await setContent('<p>Draft survives restart</p>');

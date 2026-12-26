@@ -119,7 +119,7 @@ export const createInitialState = (): AppState => ({
   activePageId: starterPageId,
   shell: 'typora-tilted',
   theme: 'garden',
-  contentTheme: 'typora-swiss',
+  contentTheme: 'typora-gruvbox-dark',
   openCardWindowBlockId: null,
   expandedPageIds: [starterPageId],
   operations: [],
@@ -146,7 +146,7 @@ const normalizeShell = (shell: string | undefined, theme: ThemeId, contentTheme:
 
 const normalizeContentTheme = (contentTheme?: string): ContentThemeId => {
   if (contentThemeIds.has(contentTheme as ContentThemeId)) return contentTheme as ContentThemeId;
-  return 'typora-swiss';
+  return 'typora-gruvbox-dark';
 };
 
 const shouldConvertStoredMediaSrc = (src: string) => {
@@ -786,7 +786,7 @@ export const loadWorkspacePreferences = async (): Promise<WorkspacePreferencesPa
     ...preferences,
     shell,
     theme: 'garden',
-    contentTheme: contentThemeIds.has(preferences.contentTheme) ? preferences.contentTheme : 'typora-swiss',
+    contentTheme: contentThemeIds.has(preferences.contentTheme) ? preferences.contentTheme : 'typora-gruvbox-dark',
     openCardWindowBlockId: preferences.openCardWindowBlockId ?? null,
     expandedPageIds: preferences.expandedPageIds ?? [],
     showPageMetadata: preferences.showPageMetadata ?? false

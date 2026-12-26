@@ -51,6 +51,7 @@ export type ToolbarCommand =
   | 'codeBlock'
   | 'blockquote'
   | 'table'
+  | 'tableRowBefore'
   | 'tableRowAfter'
   | 'tableColumnAfter'
   | 'tableDeleteRow'
@@ -446,12 +447,14 @@ const toggleCollapsibleListItem = (event: React.MouseEvent<HTMLDivElement>, edit
   const listItem = target.closest('li');
   if (!listItem || !editorRoot.contains(listItem)) return;
   if (!listItem.querySelector(':scope > ul, :scope > ol, :scope > div > ul, :scope > div > ol')) return;
-  if (target.closest('a, button, input, textarea, select')) return;
+  if (target.closest('a, button, input, textarea, select, label')) return;
   const rect = listItem.getBoundingClientRect();
   // The fold marker is rendered with a pseudo-element that sits to the left of the list item's content box.
   // Use a generous hit zone around that gutter so clicking the marker works without letting body clicks collapse the list.
   const markerZoneLeft = rect.left - 36;
-  const markerZoneRight = rect.left + 10;
+  const markerZoneRight = rect.left + 2;
+  const first = listItem.querySelector(':scope > p, :scope > div > p');
+  if (first && event.clientY > first.getBoundingClientRect().top + parseFloat(getComputedStyle(first).lineHeight)) return;
   if (event.clientX < markerZoneLeft || event.clientX > markerZoneRight) return;
   event.preventDefault();
   const collapsed = listItem.getAttribute('data-list-collapsed') !== 'true';
@@ -537,7 +540,7 @@ const TyporaAliases = Extension.create({
           class: {
             default: null,
             parseHTML: (element) => element.getAttribute('class'),
-            renderHTML: (attributes) => ({ class: typoraClass(attributes.class, 'md-list-item', 'md-end-block') })
+            renderHTML: (attributes) => ({ class: typoraClass(attributes.class?.replace(/\b(?:md-)?task-list-(?:item|done)\b/g, ''), 'md-list-item', 'md-end-block') })
           }
         }
       },
@@ -1339,10 +1342,46 @@ const normalizeMarkdownMathForPaste = (value: string) => {
   });
 };
 
+const insertStructuredPaste = (editor: Editor, html: string) => {
+  const { $from, empty } = editor.state.selection;
+  // At the end of a list paragraph, insert the table as a child of the item.
+  if (empty && $from.pos === $from.end() && ['taskItem', 'listItem'].includes($from.node(-1)?.type.name) && /<table\b/i.test(html)) {
+    return editor.chain().focus().insertContentAt($from.after(), html).run();
+  }
+  return editor.chain().focus().insertContent(html).run();
+};
+
+const terminalTableHtml = (source: string) => {
+  if (!source.includes('━━')) return '';
+  const lines = source.trim().split(/\r?\n/).map(line => line.trim());
+  const rules = lines[1]?.split(/\s+/);
+  if (!rules || rules.length < 2 || !rules.every(rule => /^━{2,}$/.test(rule))) return '';
+  const rows = lines.filter(line => !/^[━─\s]+$/.test(line)).map(line => line.split(/\s{2,}/));
+  if (rows.length < 2 || rows.some(row => row.length !== rules.length)) return '';
+  return '<table>' + rows.map((row, i) => {
+    const tag = i ? 'td' : 'th';
+    return '<tr>' + row.map(cell => `<${tag}>${escapeHtml(cell)}</${tag}>`).join('') + '</tr>';
+  }).join('') + '</table>';
+};
+
+const chatMath = /(?<!\\)\\(?:\[([\s\S]+?)\\\]|\(([^\n]+?)\\\))/;
 const markdownToRichHtml = (value: string) => {
-  const withHighlights = normalizePastedText(value).replace(/==([^=\n][\s\S]*?[^=\n])==/g, '<mark>$1</mark>');
-  const withMath = normalizeMarkdownMathForPaste(withHighlights);
-  return marked.parse(withMath, { async: false }) as string;
+  // Skip literal code and keep TeX intact until Markdown parsing has finished.
+  const fragments: string[] = [];
+  const prefix = 'FOLIA' + crypto.randomUUID().replace(/-/g, '') + 'TOKEN';
+  const protectedText = normalizePastedText(value).replace(
+    new RegExp('(^ {0,3}```[^\\n]*\\n[\\s\\S]*?^ {0,3}```[ \\t]*$|`+[^`\\n]*`+)|' + chatMath.source, 'gm'),
+    (raw, code, display, inline) => {
+      if (code) return raw;
+      const tag = display ? 'div' : 'span';
+      const mode = display ? 'block' : 'inline';
+      const token = prefix + fragments.length + 'END';
+      fragments.push(`<${tag} class="md-math-${mode}" data-type="${mode}-math" data-latex="${escapeHtml((display || inline).trim())}"></${tag}>`);
+      return display ? '\n\n<div>' + token + '</div>\n\n' : token;
+    });
+  const withHighlights = protectedText.replace(/==([^=\n][\s\S]*?[^=\n])==/g, '<mark>$1</mark>');
+  const parsed = marked.parse(normalizeMarkdownMathForPaste(withHighlights), { async: false }) as string;
+  return parsed.replace(new RegExp(prefix + '(\\d+)END', 'g'), (_, index) => fragments[Number(index)]);
 };
 
 const convertHtmlFragmentToMarkdown = async (html: string) => {
@@ -2060,6 +2099,20 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
     return true;
   }
 
+  if (html.includes('data-folia-copy=') && html.includes('data-pm-slice=')) return false;
+  const source = markdown || text;
+  const terminalTable = terminalTableHtml(source);
+  if (terminalTable || hasMarkdownTable(source) || (chatMath.test(source) && !/<(?:math|annotation)\b/i.test(html))) {
+    event.preventDefault();
+    insertStructuredPaste(editor, terminalTable || markdownToRichHtml(source));
+    return true;
+  }
+  if (insideListItem && /<table\b/i.test(html)) {
+    event.preventDefault();
+    insertStructuredPaste(editor, normalizePastedHtml(html));
+    return true;
+  }
+
   if (!html && !markdown && text && textLooksLikeHtmlFragment(text)) {
     event.preventDefault();
     void richHtmlFromPastedTextHtmlFragment(text).then((nextHtml) => {
@@ -2140,6 +2193,7 @@ const handleRichCopy = (editor: Editor | null, event: ClipboardEvent) => {
   const container = document.createElement('div');
   const slice = editor.state.selection.content();
   const serialized = editor.view.serializeForClipboard(slice).dom;
+  serialized.querySelector('[data-pm-slice]')?.setAttribute('data-folia-copy', '1');
   while (serialized.firstChild) container.appendChild(serialized.firstChild);
   container.querySelectorAll('.code-block-summary, .code-fold-button, .code-language-select').forEach((element) => element.remove());
   const listItems = Array.from(container.children).filter((child): child is HTMLLIElement => child instanceof HTMLLIElement);
@@ -2164,7 +2218,7 @@ const handleRichCopy = (editor: Editor | null, event: ClipboardEvent) => {
   clipboard.setData('text/markdown', markdown);
   const plainText = isSelectionInsideCodeBlock(editor)
     ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n', '\n').replace(/\u00a0/g, ' ')
-    : markdown;
+    : htmlToMarkdown(html, true);
   clipboard.setData('text/plain', plainText);
   if (isTauri() && /Win/i.test(navigator.platform) && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
     void navigator.clipboard.write([new ClipboardItem({
@@ -2755,7 +2809,7 @@ const NotebookShortcuts = Extension.create<{
         const { $from } = state.selection;
         if ($from.parent.type.name !== 'paragraph') return false;
         const text = $from.parent.textContent.trim();
-        if ((text === '[]' || text === '【】') && state.selection.empty && $from.pos === $from.end()) {
+        if (!isSelectionInsideListItem(this.editor) && (text === '[]' || text === '【】') && state.selection.empty && $from.pos === $from.end()) {
           return this.editor.chain().deleteRange({ from: $from.start(), to: $from.end() })
             .toggleTaskList().updateAttributes('taskItem', { todoStyle: text === '【】' ? 'bracket' : 'plain' }).run();
         }
@@ -2937,6 +2991,19 @@ function RichEditor({
       },
       handleKeyDown: (view, event) => {
         const editor = editorHolderRef.current;
+        if (editor && !view.composing && !event.isComposing) {
+          if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey && editor.isActive('table')) {
+            if (event.key === 'ArrowDown') return editor.commands.addRowAfter();
+            if (event.key === 'ArrowUp') return editor.commands.addRowBefore();
+            if (event.key === 'Backspace') return editor.commands.deleteRow();
+          }
+          const { $from, empty } = view.state.selection;
+          if (empty && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
+              ['Enter', ' '].includes(event.key) && $from.parent.type.name === 'paragraph' &&
+              $from.pos === $from.end() && $from.parent.textContent.trim() === '---') {
+            return editor.chain().deleteRange({ from: $from.start(), to: $from.end() }).setHorizontalRule().run();
+          }
+        }
         if (editor && !view.composing && !event.isComposing && !event.altKey && isSelectionInsideListItem(editor)) {
           if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
             // Isolate a split from typing on either side, even at high typing speed.
@@ -3323,9 +3390,10 @@ function TableControls({
 }) {
   return (
     <div className="table-controls" aria-label="Table controls" style={{ top: position.top, left: position.left }}>
-      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableRowAfter')} title="Add row">+ row</button>
+      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableRowBefore')} title="Add row above (Ctrl/⌘ + Alt + ↑)">+ row ↑</button>
+      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableRowAfter')} title="Add row below (Ctrl/⌘ + Alt + ↓)">+ row ↓</button>
       <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableColumnAfter')} title="Add column">+ col</button>
-      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableDeleteRow')} title="Delete selected row">- row</button>
+      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableDeleteRow')} title="Delete selected row (Ctrl/⌘ + Alt + Backspace)">- row</button>
       <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableDeleteColumn')} title="Delete selected column">- col</button>
       <button className="table-control-button danger" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableDelete')} title="Delete table">del</button>
     </div>
