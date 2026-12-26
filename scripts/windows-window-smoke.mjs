@@ -31,31 +31,24 @@ try {
   await pin.click();
   // Pin persistence and the sidebar query are asynchronous on the desktop app.
   // Wait for the card to be rendered before asking the app to create its window.
-  const sidebarCard = page.locator('.sidebar-pin-card').last();
+  const sidebarCard = page.locator('.sidebar-pin-card').filter({hasText:'Portable window content'}).first();
   await sidebarCard.waitFor({ state: 'visible', timeout: 20000 });
   await sidebarCard.click();
-  async function findWindow(param) {
-    for(let n=0;n<40;n++) {
-      const found = browser.contexts().flatMap(c => c.pages()).find(p => new URL(p.url()).searchParams.has(param));
-      if(found) return found;
-      await new Promise(r=>setTimeout(r,500));
+  async function checkWindow(kind) {
+    for (let n = 0; n < 90; n++) {
+      const result = await page.evaluate(k => localStorage.getItem('smoke-' + k), kind);
+      if (result && result !== 'started') {
+        assert.equal(result, 'pass', kind + ': ' + result);
+        return;
+      }
+      await page.waitForTimeout(500);
     }
-    throw Error(`Missing ${param} window. URLs: ${browser.contexts().flatMap(c => c.pages()).map(p => p.url()).join(", ")}. Main UI: ${await page.locator('body').innerText()}`);
+    throw Error('No result from ' + kind + ': ' + await page.locator('body').innerText());
   }
-  const card = await findWindow('card');
-  await card.getByText('Portable window content',{exact:true}).first().waitFor();
-  const expandedHeight = await card.evaluate(() => window.innerHeight);
-  await card.getByLabel('Pinned card controls').dblclick({position:{x:180,y:12}});
-  await card.waitForFunction(height => window.innerHeight < height && document.querySelector('.card-window-page.is-collapsed'), expandedHeight);
-  assert.ok(await card.evaluate(() => Math.abs(window.innerHeight - document.querySelector('.card-window-page').getBoundingClientRect().height) < 3), 'Collapsed native window must fit the card');
-  await card.getByLabel('Pinned card controls').dblclick({position:{x:180,y:12}});
-  await card.waitForFunction(height => Math.abs(window.innerHeight - height) < 3, expandedHeight);
+  await checkWindow('card');
   await page.locator('.page-node-content').filter({hasText:'Windows window test'}).first().click({button:'right'});
   await page.getByRole('menuitem',{name:'Open in Window',exact:true}).click();
-  const single = await findWindow('page');
-  await single.getByLabel('Page title',{exact:true}).waitFor();
-  assert.equal(await single.getByLabel('Page title',{exact:true}).inputValue(),'Windows window test');
-  await single.getByText('Portable window content',{exact:true}).first().waitFor();
+  await checkWindow('page');
   await page.bringToFront();
   await composer.click();
   const codeText = 'const value = 42;\n  console.log(value);';

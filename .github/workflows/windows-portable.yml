@@ -29,9 +29,10 @@ jobs:
           $config = Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json
           $config.app.windows[0] | Add-Member -NotePropertyName additionalBrowserArgs -NotePropertyValue "--remote-debugging-port=9222" -Force
           @{ app = @{ windows = $config.app.windows } } | ConvertTo-Json -Depth 20 | Set-Content src-tauri/tauri.smoke.conf.json
+          Add-Content src/main.tsx "`nimport '../scripts/windows-child-smoke.js';"
           pnpm tauri build --no-bundle --config src-tauri/tauri.windows.conf.json --config src-tauri/tauri.smoke.conf.json
+          git restore src/main.tsx
       - name: Test portable startup
-        continue-on-error: true
         shell: pwsh
         run: |
           $testDir = Join-Path $env:RUNNER_TEMP "folia-portable-smoke"
