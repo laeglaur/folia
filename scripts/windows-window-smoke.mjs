@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 let browser;
@@ -23,7 +24,35 @@ try {
   // Wait for the card to be rendered before asking the app to create its window.
   const sidebarCard = page.locator('.sidebar-pin-card').filter({hasText:'Portable window content'}).first();
   await sidebarCard.waitFor({ state: 'visible', timeout: 20000 });
-  await page.evaluate(() => document.addEventListener('click', event => console.log('Clicked', event.target.closest('button')?.className), true));
+  await page.bringToFront();
+  await composer.click();
+  const codeText = 'const value = 42;\n  console.log(value);';
+  await page.evaluate(text => {
+    const editor = window.__notebookActiveMathEditor;
+    editor.commands.setContent({ type: 'doc', content: [{ type: 'codeBlock', content: [{type:'text',text}] }] });
+    editor.commands.setTextSelection({from:1,to:editor.state.doc.firstChild.nodeSize-1});
+    editor.commands.focus();
+  }, codeText);
+  await page.waitForFunction(() => !window.getSelection().isCollapsed);
+  await page.keyboard.press('Control+c');
+  // Read the real Windows clipboard without triggering WebView2's permission dialog.
+  let copied;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    await page.waitForTimeout(250);
+    copied = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command',
+      '[Console]::Write((Get-Clipboard -Raw))'], { encoding: 'utf8', windowsHide: true }).replace(/\r\n/g, '\n');
+    if (copied === codeText) break;
+  }
+  assert.equal(copied, codeText, 'Windows clipboard should hold the exact code text');
+  await page.evaluate(() => {
+    const editor = window.__notebookActiveMathEditor;
+    editor.commands.setContent('<pre><code></code></pre>');
+    editor.commands.setTextSelection(1);
+    editor.commands.focus();
+  });
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Control+v');
+  await page.waitForFunction(text => window.__notebookActiveMathEditor.state.doc.textContent === text, codeText);
   await sidebarCard.click();
   await page.waitForTimeout(1500);
   console.log('Native windows', await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('plugin:window|get_all_windows')));
@@ -43,24 +72,5 @@ try {
   await page.locator('.page-node-content').filter({hasText:'Windows window test'}).first().click({button:'right'});
   await page.getByRole('menuitem',{name:'Open in Window',exact:true}).click();
   await checkWindow('page');
-  await page.bringToFront();
-  await composer.click();
-  const codeText = 'const value = 42;\n  console.log(value);';
-  await page.evaluate(text => {
-    const editor = window.__notebookActiveMathEditor;
-    editor.commands.setContent({ type: 'doc', content: [{ type: 'codeBlock', content: [{type:'text',text}] }] });
-    editor.commands.setTextSelection({from:1,to:editor.state.doc.firstChild.nodeSize-1});
-    editor.commands.focus();
-  }, codeText);
-  await page.keyboard.press('Control+c');
-  await page.waitForFunction(async text => await navigator.clipboard.readText() === text, codeText);
-  await page.evaluate(() => {
-    const editor = window.__notebookActiveMathEditor;
-    editor.commands.setContent('<pre><code></code></pre>');
-    editor.commands.setTextSelection(1);
-    editor.commands.focus();
-  });
-  await page.keyboard.press('Control+v');
-  await page.waitForFunction(text => window.__notebookActiveMathEditor.state.doc.textContent === text, codeText);
   console.log('Windows pinned collapse/expand, page windows, and native code clipboard: PASS');
 } finally {await browser.close();}
