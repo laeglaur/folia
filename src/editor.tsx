@@ -2083,6 +2083,13 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
   const text = normalizePastedText(clipboard.getData('text/plain'));
 
   if (insideCodeBlock) {
+    // Windows HTML clipboard fragments can add wrapper whitespace. For unstyled
+    // code copied from Folia the plain flavor preserves exact spaces and lines.
+    const original = clipboard.getData('text/plain');
+    if (original && /<pre\b[^>]*data-folia-copy=/i.test(html) && /<code\b[^>]*>[^<]*<\/code>/i.test(html)) {
+      event.preventDefault();
+      return insertPlainTextIntoCodeBlock(editor, original);
+    }
     if (html) {
       const inlineHtml = richInlineHtmlForCodeBlock(html);
       if (inlineHtml) {

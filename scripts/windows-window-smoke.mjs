@@ -51,7 +51,25 @@ try {
     editor.commands.focus();
   });
   await page.waitForTimeout(150);
+  await page.evaluate(() => {
+    window.pasteSeen = false;
+    document.addEventListener('paste', event => {
+      window.pasteSeen = true;
+      console.log('Native paste formats', JSON.stringify(Array.from(event.clipboardData.types)));
+    }, {capture:true, once:true});
+  });
   await page.keyboard.press('Control+v');
+  await page.waitForTimeout(500);
+  if (!await page.evaluate(() => window.pasteSeen)) {
+    // Some WebView2 hosts do not translate CDP keystrokes into menu commands.
+    const session = await context.newCDPSession(page);
+    await session.send('Input.dispatchKeyEvent', { type:'rawKeyDown', key:'v', code:'KeyV', windowsVirtualKeyCode:86, modifiers:2, commands:['Paste'] });
+    await session.send('Input.dispatchKeyEvent', { type:'keyUp', key:'v', code:'KeyV', windowsVirtualKeyCode:86 });
+    await session.detach();
+  }
+  await page.waitForTimeout(500);
+  console.log('Paste result', await page.evaluate(() => JSON.stringify(window.__notebookActiveMathEditor.getHTML())));
+  assert.ok(await page.evaluate(() => window.pasteSeen), 'WebView2 must dispatch a native paste');
   await page.waitForFunction(text => window.__notebookActiveMathEditor.state.doc.textContent === text, codeText);
   await sidebarCard.click();
   await page.waitForTimeout(1500);
