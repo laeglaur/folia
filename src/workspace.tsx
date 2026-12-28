@@ -9,7 +9,6 @@ import {
   type MathEditorState,
   type ImageAnnotationRequest,
   type MediaResizeRequest,
-  type TableControlsState,
   type ToolbarCommand
 } from './editor';
 import {
@@ -71,14 +70,12 @@ type ComposerCardProps = {
   draft: string;
   showFooter: boolean;
   useIdeographicSpace: boolean;
-  tableControls: TableControlsState;
   mathEditor: MathEditorState | null;
   toolbarActions: ToolbarActions;
   onEditorRef: (editor: Editor | null) => void;
   onFocus: (editor: Editor) => void;
   onSelectionUpdate: (editor: Editor) => void;
   onContextToolbar: (editor: Editor, x: number, y: number) => void;
-  onRunTableCommand: (command: ToolbarCommand) => void;
   onMediaResizeStart: (request: MediaResizeRequest) => void;
   onImageAnnotate: (request: ImageAnnotationRequest) => void;
   onMathChange: (latex: string) => void;
@@ -93,14 +90,12 @@ function ComposerCard({
   draft,
   showFooter,
   useIdeographicSpace,
-  tableControls,
   mathEditor,
   toolbarActions,
   onEditorRef,
   onFocus,
   onSelectionUpdate,
   onContextToolbar,
-  onRunTableCommand,
   onMediaResizeStart,
   onImageAnnotate,
   onMathChange,
@@ -121,8 +116,6 @@ function ComposerCard({
         onFocus={onFocus}
         onSelectionUpdate={onSelectionUpdate}
         onContextToolbar={onContextToolbar}
-        tableControls={activeEditor.kind === 'composer' ? tableControls : undefined}
-        runTableCommand={onRunTableCommand}
         onMediaResizeStart={onMediaResizeStart}
         onImageAnnotate={(request) => onImageAnnotate({ ...request, target: annotateTarget })}
         mathEditor={activeEditor.kind === 'composer' ? mathEditor : null}
@@ -162,7 +155,6 @@ type BlockItemProps = {
   activeEditor: EditorTarget;
   draggingBlockId: string | null;
   useIdeographicSpace: boolean;
-  tableControls: TableControlsState;
   mathEditor: MathEditorState | null;
   toolbarActions: ToolbarActions;
   onDraggingBlockIdChange: (blockId: string | null) => void;
@@ -173,7 +165,6 @@ type BlockItemProps = {
   onFocus: (blockId: string, editor: Editor) => void;
   onSelectionUpdate: (editor: Editor) => void;
   onContextToolbar: (editor: Editor, x: number, y: number) => void;
-  onRunTableCommand: (command: ToolbarCommand) => void;
   onMediaResizeStart: (request: MediaResizeRequest) => void;
   onImageAnnotate: (request: ImageAnnotationRequest) => void;
   onMathChange: (latex: string) => void;
@@ -188,7 +179,6 @@ function BlockItem({
   activeEditor,
   draggingBlockId,
   useIdeographicSpace,
-  tableControls,
   mathEditor,
   toolbarActions,
   onDraggingBlockIdChange,
@@ -199,7 +189,6 @@ function BlockItem({
   onFocus,
   onSelectionUpdate,
   onContextToolbar,
-  onRunTableCommand,
   onMediaResizeStart,
   onImageAnnotate,
   onMathChange,
@@ -272,8 +261,6 @@ function BlockItem({
             onFocus={(editor) => onFocus(block.id, editor)}
             onSelectionUpdate={onSelectionUpdate}
             onContextToolbar={onContextToolbar}
-            tableControls={activeEditor.kind === 'block' && activeEditor.blockId === block.id ? tableControls : undefined}
-            runTableCommand={onRunTableCommand}
             onMediaResizeStart={onMediaResizeStart}
             onImageAnnotate={(request) => onImageAnnotate({ ...request, target: annotateTarget })}
             mathEditor={activeEditor.kind === 'block' && activeEditor.blockId === block.id ? mathEditor : null}
@@ -315,7 +302,6 @@ type WriteSurfaceProps = {
   activeEditor: EditorTarget;
   showToolbar: boolean;
   floatingToolbar: FloatingToolbarState;
-  tableControls: TableControlsState;
   mathEditor: MathEditorState | null;
   toolbarActions: ToolbarActions;
   onSaveTemporaryMarkdownPage: (pageId: string) => void;
@@ -331,7 +317,6 @@ type WriteSurfaceProps = {
   onBlockFocus: (blockId: string, editor: Editor) => void;
   onSelectionUpdate: (editor: Editor) => void;
   onContextToolbar: (editor: Editor, x: number, y: number) => void;
-  onRunTableCommand: (command: ToolbarCommand) => void;
   onMediaResizeStart: (request: MediaResizeRequest) => void;
   onImageAnnotate: (request: ImageAnnotationRequest) => void;
   onMathChange: (latex: string) => void;
@@ -485,7 +470,6 @@ function WriteSurface({
   activeEditor,
   showToolbar,
   floatingToolbar,
-  tableControls,
   mathEditor,
   toolbarActions,
   onSaveTemporaryMarkdownPage,
@@ -501,7 +485,6 @@ function WriteSurface({
   onBlockFocus,
   onSelectionUpdate,
   onContextToolbar,
-  onRunTableCommand,
   onMediaResizeStart,
   onImageAnnotate,
   onMathChange,
@@ -611,7 +594,6 @@ function WriteSurface({
               activeEditor={activeEditor}
               draggingBlockId={draggingBlockId}
               useIdeographicSpace={useIdeographicSpace}
-              tableControls={tableControls}
               mathEditor={mathEditor}
               toolbarActions={toolbarActions}
               onDraggingBlockIdChange={onDraggingBlockIdChange}
@@ -622,7 +604,6 @@ function WriteSurface({
               onFocus={onBlockFocus}
               onSelectionUpdate={onSelectionUpdate}
               onContextToolbar={onContextToolbar}
-              onRunTableCommand={onRunTableCommand}
               onMediaResizeStart={onMediaResizeStart}
               onImageAnnotate={onImageAnnotate}
               onMathChange={onMathChange}

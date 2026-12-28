@@ -509,25 +509,6 @@
   display: none;
 }
 
-.typora-app-shell .table-controls {
-  border: var(--overlay-border, 1px solid var(--typora-editor-toolbar-border));
-  border-radius: 4px;
-  background: var(--overlay-background, var(--typora-editor-toolbar-bg));
-  color: var(--overlay-ink, var(--typora-shell-ink));
-  box-shadow: var(--overlay-shadow, none);
-  font-family: var(--font-ui, var(--font-sans-serif, ui-sans-serif, system-ui, sans-serif));
-}
-
-.typora-app-shell .table-control-button {
-  border-radius: 3px;
-  color: var(--overlay-muted, var(--typora-shell-muted));
-}
-
-.typora-app-shell .table-control-button:hover {
-  background: var(--overlay-hover-background, color-mix(in srgb, var(--typora-shell-active-bg) 82%, transparent));
-  color: var(--overlay-ink, var(--typora-shell-active-text));
-}
-
 .typora-app-shell .math-block-editor {
   border: var(--overlay-border, 1px solid var(--typora-editor-toolbar-border));
   border-radius: 4px;

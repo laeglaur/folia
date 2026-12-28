@@ -1,3 +1,4 @@
+import { TableHandles, editTable } from './table-handles';
 import { closeHistory } from 'prosemirror-history';
 import { blockIndentNodeNames, blockIndentAttributes, runTextBlockIndentCommand } from './block-indent';
 import { MixedListInput, sinkAcrossListTypes, liftAcrossListTypes } from './mixed-lists';
@@ -51,12 +52,6 @@ export type ToolbarCommand =
   | 'codeBlock'
   | 'blockquote'
   | 'table'
-  | 'tableRowBefore'
-  | 'tableRowAfter'
-  | 'tableColumnAfter'
-  | 'tableDeleteRow'
-  | 'tableDeleteColumn'
-  | 'tableDelete'
   | 'inlineMath'
   | 'blockMath'
   | 'footnote'
@@ -66,12 +61,6 @@ export type ToolbarCommand =
   | 'orderedList'
   | 'indent'
   | 'outdent';
-
-export type TableControlsState = {
-  visible: boolean;
-  top: number;
-  left: number;
-};
 
 export type MediaNodeType = 'image' | 'video' | 'audio';
 
@@ -116,8 +105,6 @@ export type RichEditorProps = {
   onShiftEnter?: (editor: Editor) => boolean;
   onMoveBlock?: (direction: -1 | 1) => boolean;
   onDeleteBlock?: () => boolean;
-  tableControls?: TableControlsState;
-  runTableCommand?: (command: ToolbarCommand) => void;
   onMediaResizeStart?: (request: MediaResizeRequest) => void;
   onImageAnnotate?: (request: ImageAnnotationRequest) => void;
   mathEditor?: MathEditorState | null;
@@ -2363,6 +2350,11 @@ const findTableColumnResizeCandidate = (
   const targetElement = target instanceof HTMLElement ? target : null;
   const tableElement = cellElement?.closest('table') ?? targetElement?.closest('table') ?? null;
   if (!tableElement) return null;
+  // A spanned cell has no resize handles at the hidden column boundaries.
+  if (cellElement && cellElement.colSpan > 1) {
+    const rect = cellElement.getBoundingClientRect();
+    if (clientX > rect.left + tableColumnResizeHandleWidth && clientX < rect.right - tableColumnResizeHandleWidth) return null;
+  }
   const columnWidths = getTableColumnPixelWidths(tableElement);
   if (!columnWidths.length) return null;
   const tableRect = tableElement.getBoundingClientRect();
@@ -2968,8 +2960,6 @@ function RichEditor({
   onShiftEnter,
   onMoveBlock,
   onDeleteBlock,
-  tableControls,
-  runTableCommand,
   onMediaResizeStart,
   onImageAnnotate,
   mathEditor,
@@ -3000,9 +2990,9 @@ function RichEditor({
         const editor = editorHolderRef.current;
         if (editor && !view.composing && !event.isComposing) {
           if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey && editor.isActive('table')) {
-            if (event.key === 'ArrowDown') return editor.commands.addRowAfter();
-            if (event.key === 'ArrowUp') return editor.commands.addRowBefore();
-            if (event.key === 'Backspace') return editor.commands.deleteRow();
+            if (event.key === 'ArrowDown') return editTable(editor, 'addRowAfter');
+            if (event.key === 'ArrowUp') return editTable(editor, 'addRowBefore');
+            if (event.key === 'Backspace') return editTable(editor, 'deleteRow');
           }
           const { $from, empty } = view.state.selection;
           if (empty && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
@@ -3312,9 +3302,7 @@ function RichEditor({
       }}
     >
       <EditorContent editor={editor} />
-      {tableControls?.visible && runTableCommand && (
-        <TableControls runCommand={runTableCommand} position={tableControls} />
-      )}
+      {editor && <TableHandles editor={editor} />}
       {mathEditor && onMathChange && onMathClose && (
         <MathBlockEditor editorState={mathEditor} onChange={onMathChange} onClose={onMathClose} />
       )}
@@ -3388,25 +3376,6 @@ function Toolbar({
   );
 }
 
-function TableControls({
-  runCommand,
-  position
-}: {
-  runCommand: (command: ToolbarCommand) => void;
-  position: TableControlsState;
-}) {
-  return (
-    <div className="table-controls" aria-label="Table controls" style={{ top: position.top, left: position.left }}>
-      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableRowBefore')} title="Add row above (Ctrl/⌘ + Alt + ↑)">+ row ↑</button>
-      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableRowAfter')} title="Add row below (Ctrl/⌘ + Alt + ↓)">+ row ↓</button>
-      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableColumnAfter')} title="Add column">+ col</button>
-      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableDeleteRow')} title="Delete selected row (Ctrl/⌘ + Alt + Backspace)">- row</button>
-      <button className="table-control-button" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableDeleteColumn')} title="Delete selected column">- col</button>
-      <button className="table-control-button danger" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('tableDelete')} title="Delete table">del</button>
-    </div>
-  );
-}
-
 function MathBlockEditor({
   editorState,
   onChange,
@@ -3450,4 +3419,4 @@ function MathBlockEditor({
   );
 }
 
-export { RichEditor, Toolbar, TableControls, MathBlockEditor, escapeHtml };
+export { RichEditor, Toolbar, MathBlockEditor, escapeHtml };

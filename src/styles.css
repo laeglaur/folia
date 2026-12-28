@@ -1516,44 +1516,6 @@ button.delete-notebook-button {
   position: relative;
 }
 
-.table-controls {
-  position: absolute;
-  z-index: 6;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  width: fit-content;
-  max-width: 100%;
-  padding: 3px;
-  border: var(--overlay-border);
-  border-radius: var(--overlay-radius);
-  background: var(--overlay-background);
-  box-shadow: var(--overlay-shadow);
-  color: var(--overlay-ink);
-}
-
-.table-control-button {
-  min-height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--overlay-muted);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.table-control-button:hover {
-  background: var(--overlay-hover-background);
-  color: var(--overlay-ink);
-}
-
-.table-control-button.danger:hover {
-  color: #a33a2f;
-}
-
 .math-block-editor {
   position: absolute;
   z-index: 7;

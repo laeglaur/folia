@@ -70,7 +70,6 @@ import {
   type ImageAnnotationRequest,
   type MediaNodeType,
   type MediaResizeRequest,
-  type TableControlsState,
   type ToolbarCommand
 } from './editor';
 import {
@@ -369,7 +368,6 @@ export function App() {
   const [draggingBlockId, setDraggingBlockId] = useState<string | null>(null);
   const [showToolbar, setShowToolbar] = useState(false);
   const [floatingToolbar, setFloatingToolbar] = useState<FloatingToolbarState>({ visible: false, top: 0, left: 0 });
-  const [tableControls, setTableControls] = useState<TableControlsState>({ visible: false, top: 0, left: 0 });
   const [mathEditor, setMathEditor] = useState<MathEditorState | null>(null);
   const [imageAnnotationRequest, setImageAnnotationRequest] = useState<ImageAnnotationRequest | null>(null);
   const [emojiPickerRequest, setEmojiPickerRequest] = useState<EmojiPickerRequest | null>(null);
@@ -1570,29 +1568,6 @@ export function App() {
     return blockEditorRefs.current[activeEditor.blockId] ?? null;
   };
 
-  const syncTableControls = (editor: Editor | null) => {
-    if (!editor?.isActive('table')) {
-      setTableControls((current) => current.visible ? { visible: false, top: 0, left: 0 } : current);
-      return;
-    }
-    const { from } = editor.state.selection;
-    const domAtPos = editor.view.domAtPos(from).node;
-    const element = domAtPos instanceof HTMLElement ? domAtPos : domAtPos.parentElement;
-    const table = element?.closest('table');
-    const editorRoot = editor.view.dom instanceof HTMLElement ? editor.view.dom : null;
-    if (!table || !editorRoot) {
-      setTableControls({ visible: true, top: 0, left: 0 });
-      return;
-    }
-    const tableRect = table.getBoundingClientRect();
-    const editorRect = editorRoot.getBoundingClientRect();
-    setTableControls({
-      visible: true,
-      top: Math.max(0, tableRect.bottom - editorRect.top + 6),
-      left: Math.max(0, tableRect.left - editorRect.left)
-    });
-  };
-
   const toolbarPositionFromRect = (rect: DOMRect | { left: number; right: number; top: number; bottom: number }) => {
     const estimatedWidth = 470;
     const estimatedHeight = 42;
@@ -1634,12 +1609,10 @@ export function App() {
   };
 
   const syncFloatingControls = (editor: Editor | null) => {
-    syncTableControls(editor);
     if (editor?.state.selection.empty) setFloatingToolbar((current) => current.visible ? { ...current, visible: false } : current);
   };
 
   const showContextToolbar = (editor: Editor, _x: number, _y: number) => {
-    syncTableControls(editor);
     if (!showToolbar) return;
     const rect = selectedTextRectForEditor(editor);
     if (!rect) {
@@ -2045,12 +2018,6 @@ export function App() {
     if (command === 'table') {
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     }
-    if (command === 'tableRowBefore') editor.chain().focus().addRowBefore().run();
-    if (command === 'tableRowAfter') editor.chain().focus().addRowAfter().run();
-    if (command === 'tableColumnAfter') editor.chain().focus().addColumnAfter().run();
-    if (command === 'tableDeleteRow') editor.chain().focus().deleteRow().run();
-    if (command === 'tableDeleteColumn') editor.chain().focus().deleteColumn().run();
-    if (command === 'tableDelete') editor.chain().focus().deleteTable().run();
     if (command === 'inlineMath') {
       const latex = window.prompt('Inline math', 'E = mc^2');
       if (latex?.trim()) editor.chain().focus().insertInlineMath({ latex: latex.trim() }).run();
@@ -4347,7 +4314,6 @@ export function App() {
           draft: activeDraft,
           showFooter: showComposerFooter,
           useIdeographicSpace,
-          tableControls,
           mathEditor,
           toolbarActions: {
             runCommand: runEditorCommand,
@@ -4362,7 +4328,6 @@ export function App() {
           },
           onSelectionUpdate: syncFloatingControls,
           onContextToolbar: showContextToolbar,
-          onRunTableCommand: runEditorCommand,
           onMediaResizeStart: startMediaResize,
           onImageAnnotate: setImageAnnotationRequest,
           onMathChange: updateMathEditorLatex,
@@ -4373,7 +4338,6 @@ export function App() {
         activeEditor,
         showToolbar,
         floatingToolbar,
-        tableControls,
         mathEditor,
         toolbarActions: {
           runCommand: runEditorCommand,
@@ -4397,7 +4361,6 @@ export function App() {
         },
         onSelectionUpdate: syncFloatingControls,
         onContextToolbar: showContextToolbar,
-        onRunTableCommand: runEditorCommand,
         onMediaResizeStart: startMediaResize,
         onImageAnnotate: setImageAnnotationRequest,
         onMathChange: updateMathEditorLatex,

@@ -16,6 +16,7 @@
     "test:issues-four": "node scripts/issue-four-smoke.mjs",
     "test:issues-three": "node scripts/issues-three-smoke.mjs",
     "test:issues": "node scripts/issues-regression.mjs",
+    "test:table-handles": "node scripts/table-handles-smoke.mjs",
     "test:editor": "node scripts/editor-smoke.mjs",
     "test:view-model": "node scripts/workspace-view-model-smoke.mjs",
     "test:markdown": "node scripts/markdown-import-smoke.mjs",
@@ -33,6 +34,7 @@
     "tauri:build": "tauri build"
   },
   "dependencies": {
+    "@radix-ui/react-dropdown-menu": "2.3.2",
     "@tauri-apps/api": "2.11.0",
     "@tiptap/core": "^3.26.1",
     "@tiptap/extension-code-block-lowlight": "^3.26.1",

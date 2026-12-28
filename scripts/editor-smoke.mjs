@@ -342,15 +342,11 @@ checks.underlineInputRule = inputRulesHtml.includes('<u>underlined</u>');
 checks.inlineMathInputRule = inputRulesHtml.includes('data-type="inline-math"') && inputRulesHtml.includes('data-latex="a+b"');
 checks.quoteInputRule = inputRulesHtml.includes('<blockquote') && inputRulesHtml.includes('quoted');
 checks.tableInputRule = inputRulesHtml.includes('<table');
-checks.tableControlsAppearInTable = await page.locator('.table-controls').evaluate((controls) => {
-  const requiredTitles = ['Add row above', 'Add row below', 'Add column', 'Delete selected row', 'Delete selected column', 'Delete table'];
-  const text = controls.textContent ?? '';
-  return requiredTitles.every((title) => controls.querySelector(`button[title^="${title}"]`)) &&
-    text.includes('- row') &&
-    text.includes('- col') &&
-    text.includes('del');
-});
-await page.locator('.table-controls button[title="Delete table"]').click();
+await page.locator('.composer table th, .composer table td').first().hover();
+checks.tableControlsAppearInTable = await page.getByLabel('行操作', {exact:true}).isVisible() &&
+  await page.getByLabel('列操作', {exact:true}).isVisible();
+await page.getByLabel('行操作', {exact:true}).click();
+await page.getByRole('menuitem', {name:'删除整个表格'}).click();
 checks.tableControlDeletesWholeTable = await page.waitForFunction(() => !document.querySelector('.composer table')).then(() => true).catch(() => false);
 
 await resetApp();

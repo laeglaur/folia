@@ -1,0 +1,59 @@
+.table-handles {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  pointer-events: none;
+  color: var(--overlay-ink, var(--typora-shell-ink, #333));
+  font: 13px/1.4 var(--ui-font, system-ui, sans-serif);
+}
+.table-handles :is(.table-grip, .table-quick-add, .table-cell-action, .table-action-menu) {
+  pointer-events: auto;
+  background: var(--overlay-background, var(--typora-shell-panel, white));
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px #0001;
+}
+.table-handles button:is(.table-grip, .table-quick-add) {
+  position: fixed;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.table-handles button.table-quick-add {width:18px;height:18px;border-radius:50%;}
+.table-handles button:is(:hover, [data-state=open]) {border-color:currentColor;}
+.table-handles .table-action-menu {
+  min-width: 154px;
+  padding: 4px;
+  border-radius: 10px;
+  box-shadow: 0 5px 22px #0002;
+}
+.table-action-menu [role=menuitem] {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  padding:7px 10px;
+  border-radius:6px;
+  cursor:pointer;
+  outline:none;
+}
+.table-action-menu svg {width:15px;height:15px;}
+.table-action-menu [data-highlighted] {background:color-mix(in srgb,currentColor 11%,transparent);}
+.table-action-menu [role=separator] {height:1px;margin:4px 6px;background:color-mix(in srgb,currentColor 14%,transparent);}
+.table-action-menu .table-remove {color:color-mix(in srgb,currentColor 25%,#df594f);}
+.table-handles button.table-cell-action {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  height: 30px;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px #0002;
+}
