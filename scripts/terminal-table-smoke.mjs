@@ -1,3 +1,4 @@
+import { checkFlattenedTable } from './issue-six-fixture.mjs';
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 const sample = "框架             模型                 并行配置                结果\n  ━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n   vLLM 0.27        DeepSeek-V4-Flash    TP2 × DP2 + EP4         ✅ HTTP、SSE、请求时钟\n  ───────────────  ───────────────────  ──────────────────────  ───────────────────────────────────────\n   vLLM 0.27        Qwen3-30B-A3B        TP2 × DP2 + EP4         ✅ 分块 prefill、混合 batch、请求时钟\n  ───────────────  ───────────────────  ──────────────────────  ───────────────────────────────────────\n   SGLang 0.5.21    Qwen3-0.6B           TP2 + attn DP2          ✅ 分批及 graph\n  ───────────────  ───────────────────  ──────────────────────  ───────────────────────────────────────\n   SGLang 0.5.21    Qwen3-30B-A3B        TP4 + attn DP2 + EP4    ✅ 分批及 graph\ncodex terminal的这种输出 还是没有转换成表格";
@@ -9,6 +10,7 @@ try {
  await page.locator('label.view-toggle', {hasText:'Toolbar'}).locator('input').evaluate(input => { if (!input.checked) input.click(); });
  const composer = page.locator('.composer').last();
  await composer.click();
+ await checkFlattenedTable(page, process.platform === 'darwin' ? 'Meta' : 'Control');
  const check = async () => {
    assert.equal(await composer.locator('tr').count(),5);
    assert.deepEqual(await composer.locator('th').allTextContents(),['框架','模型','并行配置','结果']);

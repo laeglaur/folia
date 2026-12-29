@@ -2045,7 +2045,8 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
   const markdown = normalizePastedText(clipboard.getData('text/markdown') || clipboard.getData('text/x-markdown'));
   const text = normalizePastedText(clipboard.getData('text/plain'));
 
-  if (!insideCodeBlock && !html.includes('data-folia-copy=')) {
+  const structuredCopy = html.includes('data-folia-copy=') && /<(?:table|pre|img|video|audio|math)\b/i.test(html);
+  if (!insideCodeBlock && !structuredCopy) {
     const table = tableFromClipboard(text, html) || terminalTableHtml(markdown);
     if (table) {
       event.preventDefault();

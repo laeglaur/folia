@@ -1,3 +1,4 @@
+import { checkFlattenedTable } from './issue-six-fixture.mjs';
 import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
@@ -71,6 +72,8 @@ try {
   console.log('Paste result', await page.evaluate(() => JSON.stringify(window.__notebookActiveMathEditor.getHTML())));
   assert.ok(await page.evaluate(() => window.pasteSeen), 'WebView2 must dispatch a native paste');
   await page.waitForFunction(text => window.__notebookActiveMathEditor.state.doc.textContent === text, codeText);
+  await page.evaluate(() => window.__notebookActiveMathEditor.commands.setContent('<p></p>'));
+  await checkFlattenedTable(page, 'Control');
   await sidebarCard.click();
   await page.waitForTimeout(1500);
   console.log('Native windows', await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('plugin:window|get_all_windows')));
