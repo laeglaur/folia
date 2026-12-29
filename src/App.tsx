@@ -1,3 +1,4 @@
+import { convertSelectedTable } from './terminal-table';
 import { LibraryBackup } from './LibraryBackup';
 import { foliaWidgetSnapshot, widgetImageData } from './widget-snapshot';
 import { PageWrites, recoverDrafts } from './page-writes';
@@ -1642,8 +1643,21 @@ export function App() {
       event.preventDefault();
       showContextToolbar(editor, event.clientX, event.clientY);
     };
+    const showTerminalSelection = () => {
+      if (!showToolbar) return;
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.toString().includes('━━')) return;
+      const editor = getActiveTiptapEditor();
+      if (editor?.view.dom.contains(selection.anchorNode) && editor.view.dom.contains(selection.focusNode)) {
+        showFloatingToolbarForEditor(editor);
+      }
+    };
+    window.addEventListener('mouseup', showTerminalSelection);
     window.addEventListener('contextmenu', handleEditorContextMenu, true);
-    return () => window.removeEventListener('contextmenu', handleEditorContextMenu, true);
+    return () => {
+      window.removeEventListener('mouseup', showTerminalSelection);
+      window.removeEventListener('contextmenu', handleEditorContextMenu, true);
+    };
   }, [activeEditor, showToolbar]);
 
   const openMathEditor = (editor: Editor, requestedPos: number) => {
@@ -2015,6 +2029,10 @@ export function App() {
     if (command === 'codeBlock') chain.toggleCodeBlock().run();
     if (command === 'blockquote') chain.toggleBlockquote().run();
     if (command === 'kbd') chain.toggleMark('keyboardKey').run();
+    if (command === 'convertTable') {
+      if (!convertSelectedTable(editor)) setImportNotice({ kind: 'warning', message: '请完整选中终端表格，包含表头、粗分隔线和数据行。未识别到表格，原文已保留。' });
+      return;
+    }
     if (command === 'table') {
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
     }

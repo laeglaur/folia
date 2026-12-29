@@ -1,3 +1,4 @@
+import { terminalTableHtml } from './terminal-table';
 import { Editor, Extension, Mark, Node } from '@tiptap/core';
 import { TextSelection } from 'prosemirror-state';
 import StarterKit from '@tiptap/starter-kit';
@@ -323,7 +324,17 @@ export const TerminalSnippet = Node.create({
       const pos = getPos(); if (typeof pos !== 'number') return;
       editor.chain().focus().insertContentAt({ from: pos, to: pos + currentNode.nodeSize }, fragment.plainText.split('\n').map(line => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] }))).run();
     });
-    actions.append(edit, convert);
+    const asTable = button('转为表格');
+    asTable.addEventListener('mousedown', event => event.preventDefault());
+    asTable.addEventListener('click', () => {
+      const pos = getPos();
+      if (typeof pos !== 'number') return;
+      const html = terminalTableHtml(inner?.getText({ blockSeparator: '\n' }) ?? fragment.plainText);
+      if (!html) { window.alert('未识别到完整终端表格，原文已保留。'); return; }
+      finish();
+      editor.chain().focus().insertContentAt({ from: pos, to: pos + currentNode.nodeSize }, html).run();
+    });
+    actions.append(edit, convert, asTable);
     shadow.append(style, toolbar, body, actions);
     return {
       dom, ignoreMutation: () => true,

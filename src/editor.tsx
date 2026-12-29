@@ -1,3 +1,4 @@
+import { tableFromClipboard, terminalTableHtml } from './terminal-table';
 import { TableHandles, editTable } from './table-handles';
 import { closeHistory } from 'prosemirror-history';
 import { blockIndentNodeNames, blockIndentAttributes, runTextBlockIndentCommand } from './block-indent';
@@ -52,6 +53,7 @@ export type ToolbarCommand =
   | 'codeBlock'
   | 'blockquote'
   | 'table'
+  | 'convertTable'
   | 'inlineMath'
   | 'blockMath'
   | 'footnote'
@@ -1338,19 +1340,6 @@ const insertStructuredPaste = (editor: Editor, html: string) => {
   return editor.chain().focus().insertContent(html).run();
 };
 
-const terminalTableHtml = (source: string) => {
-  if (!source.includes('━━')) return '';
-  const lines = source.trim().split(/\r?\n/).map(line => line.trim());
-  const rules = lines[1]?.split(/\s+/);
-  if (!rules || rules.length < 2 || !rules.every(rule => /^━{2,}$/.test(rule))) return '';
-  const rows = lines.filter(line => !/^[━─\s]+$/.test(line)).map(line => line.split(/\s{2,}/));
-  if (rows.length < 2 || rows.some(row => row.length !== rules.length)) return '';
-  return '<table>' + rows.map((row, i) => {
-    const tag = i ? 'td' : 'th';
-    return '<tr>' + row.map(cell => `<${tag}>${escapeHtml(cell)}</${tag}>`).join('') + '</tr>';
-  }).join('') + '</table>';
-};
-
 const chatMath = /(?<!\\)\\(?:\[([\s\S]+?)\\\]|\(([^\n]+?)\\\))/;
 const markdownToRichHtml = (value: string) => {
   // Skip literal code and keep TeX intact until Markdown parsing has finished.
@@ -2053,6 +2042,16 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
   }
 
   const html = clipboard.getData('text/html');
+  const markdown = normalizePastedText(clipboard.getData('text/markdown') || clipboard.getData('text/x-markdown'));
+  const text = normalizePastedText(clipboard.getData('text/plain'));
+
+  if (!insideCodeBlock && !html.includes('data-folia-copy=')) {
+    const table = tableFromClipboard(text, html) || terminalTableHtml(markdown);
+    if (table) {
+      event.preventDefault();
+      return insertStructuredPaste(editor, table);
+    }
+  }
   // WKWebView may expose iTerm2's rich copy only as RTF. Reuse normal HTML
   // normalization for plain Cmd+V rather than creating a preserved fragment.
   if (!html && isTauri() && Array.from(clipboard.types).some(type => /rtf/i.test(type))) {
@@ -2061,14 +2060,13 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
     const { from, to } = editor.state.selection;
     void invoke<{ html: string; text: string }>('read_terminal_clipboard').then(data => {
       if (editor.isDestroyed || !editor.state.doc.eq(originalDoc)) return;
-      if (data.html) editor.chain().focus().insertContentAt({ from, to }, normalizePastedHtml(data.html)).run();
+      const table = !insideCodeBlock && tableFromClipboard(data.text, data.html);
+      if (table) editor.chain().focus().insertContentAt({ from, to }, table).run();
+      else if (data.html) editor.chain().focus().insertContentAt({ from, to }, normalizePastedHtml(data.html)).run();
       else if (data.text) editor.chain().focus().insertContentAt({ from, to }, { type: 'text', text: data.text }).run();
     }).catch(error => window.alert(`读取终端富文本失败：${String(error)}`));
     return true;
   }
-  const markdown = normalizePastedText(clipboard.getData('text/markdown') || clipboard.getData('text/x-markdown'));
-  const text = normalizePastedText(clipboard.getData('text/plain'));
-
   if (insideCodeBlock) {
     // Windows HTML clipboard fragments can add wrapper whitespace. For unstyled
     // code copied from Folia the plain flavor preserves exact spaces and lines.
@@ -2095,10 +2093,9 @@ const handleRichPaste = (editor: Editor | null, event: ClipboardEvent) => {
 
   if (html.includes('data-folia-copy=') && html.includes('data-pm-slice=')) return false;
   const source = markdown || text;
-  const terminalTable = terminalTableHtml(source);
-  if (terminalTable || hasMarkdownTable(source) || (chatMath.test(source) && !/<(?:math|annotation)\b/i.test(html))) {
+  if (hasMarkdownTable(source) || (chatMath.test(source) && !/<(?:math|annotation)\b/i.test(html))) {
     event.preventDefault();
-    insertStructuredPaste(editor, terminalTable || markdownToRichHtml(source));
+    insertStructuredPaste(editor, markdownToRichHtml(source));
     return true;
   }
   if (insideListItem && /<table\b/i.test(html)) {
@@ -3333,6 +3330,7 @@ function Toolbar({
   return (
     <div className="format-toolbar" aria-label="Formatting toolbar">
       <button className="tool-button text-tool" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand('paragraph')} title="正文 / Paragraph"><Pilcrow size={16} /></button>
+      <button className="tool-button" style={{ width: 'auto', paddingInline: 6 }} type="button" onMouseDown={event => event.preventDefault()} onClick={() => runCommand('convertTable')} title="将选中的终端文字转为表格">转为表格</button>
       {[{ name: 'Warm highlight', color: '#574315', background: '#fff09b' }, { name: 'Green highlight', color: '#234b35', background: '#d9efd9' }, { name: 'Blue text', color: '#3169a0', background: null }, { name: 'Red text', color: '#b74040', background: null }].map(preset => (
         <button key={preset.name} className="tool-button color-preset" type="button" title={preset.name} aria-label={preset.name}
           style={{ color: preset.color, backgroundColor: preset.background ?? undefined }} onMouseDown={event => event.preventDefault()}
